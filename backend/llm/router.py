@@ -1,10 +1,18 @@
-"""Роутер LLM: единый клиент к любой модели через OpenAI-совместимый API.
+"""LLM router for YouTube Script Studio.
 
-Все модели (Gemini, Claude, GPT, Perplexity, ...) дёргаем через OpenRouter
-одним клиентом. Меняем модель — меняем строку, логику не трогаем.
+Единственная точка входа для ВСЕХ вызовов моделей. Все провайдеры —
+OpenAI-compatible (OpenRouter, OpenAI, или любой кастомный OpenAI-совместимый
+шлюз, где у тебя лежат модели). Смена модели = смена одной env-переменной.
 
-Роль в пайплайне -> модель по умолчанию (можно переопределить через env,
-например MODEL_WRITER=google/gemini-3.1-pro).
+- Роль -> "provider:model" живёт в DEFAULT_MODELS (переопределяется через env).
+- Провайдер -> (base_url, api_key) резолвится из env, чтобы ключи никогда не
+  лежали в коде.
+
+Пример:
+    from llm.router import for_role
+    writer = for_role("writer")
+    text = writer.chat("Напиши хук", system="Ты сценарист...")
+    for token in writer.stream("..."): ...
 """
 from __future__ import annotations
 
@@ -14,46 +22,111 @@ from typing import Iterator
 
 from openai import OpenAI
 
-# Роль -> модель по умолчанию (OpenRouter-идентификаторы).
+# --- Реестр ролей ------------------------------------------------------------
+# Формат: "<provider>:<model>". Имя провайдера мапится на env-эндпоинт.
 DEFAULT_MODELS: dict[str, str] = {
-    "idea": "anthropic/claude-3.7-sonnet",          # чат генерации идей
-    "research": "google/gemini-3.1-pro",            # глубокий ресёрч
-    "research_alt": "perplexity/sonar-deep-research",  # альтернативный ресёрч
-    "architect": "anthropic/claude-3.7-sonnet",     # архитектор сценария
-    "writer": "google/gemini-3.1-pro",              # сценарист
-    "critic": "anthropic/claude-3.7-sonnet",        # критик / анти-слоп
+    "idea":      os.getenv("MODEL_IDEA",      "openrouter:google/gemini-2.5-flash"),
+    "research":  os.getenv("MODEL_RESEARCH",  "openrouter:google/gemini-3-pro"),
+    "architect": os.getenv("MODEL_ARCHITECT", "openrouter:anthropic/claude-sonnet-4.5"),
+    "writer":    os.getenv("MODEL_WRITER",    "openrouter:anthropic/claude-sonnet-4.5"),
+    "critic":    os.getenv("MODEL_CRITIC",    "openrouter:openai/gpt-5.1"),
+}
+
+# Провайдер по умолчанию, если у model id нет префикса "provider:".
+DEFAULT_PROVIDER = os.getenv("DEFAULT_PROVIDER", "openrouter")
+
+# Встроенные base_url для известных провайдеров. Любой переопределяется через
+# PROVIDER_<NAME>_BASE_URL. Кастомному провайдеру достаточно двух env-переменных.
+_KNOWN_BASE_URLS: dict[str, str] = {
+    "openrouter": "https://openrouter.ai/api/v1",
+    "openai": "https://api.openai.com/v1",
 }
 
 
-def model_for(role: str) -> str:
-    """Модель для роли: env MODEL_<ROLE> важнее дефолта."""
-    env = os.environ.get(f"MODEL_{role.upper()}")
-    return env or DEFAULT_MODELS.get(role, DEFAULT_MODELS["writer"])
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    base_url: str
+    api_key: str
+
+
+def _resolve_provider(name: str) -> Provider:
+    """Резолвит base_url + api_key провайдера из окружения."""
+    name = name.lower()
+    env = name.upper()
+    base_url = os.getenv(f"PROVIDER_{env}_BASE_URL") or _KNOWN_BASE_URLS.get(name)
+    api_key = (
+        os.getenv(f"PROVIDER_{env}_API_KEY")
+        or os.getenv(f"{env}_API_KEY")
+        or os.getenv("OPENAI_API_KEY", "")
+    )
+    if not base_url:
+        raise ValueError(
+            f"Нет base_url для провайдера '{name}'. Задай PROVIDER_{env}_BASE_URL."
+        )
+    return Provider(name=name, base_url=base_url, api_key=api_key)
+
+
+def _split(model_ref: str) -> tuple[str, str]:
+    if ":" in model_ref:
+        provider, model = model_ref.split(":", 1)
+        return provider, model
+    return DEFAULT_PROVIDER, model_ref
 
 
 @dataclass
 class LLM:
-    """Тонкая обёртка над OpenAI-совместимым клиентом (OpenRouter)."""
+    """Тонкий OpenAI-совместимый клиент, привязанный к роли."""
 
-    base_url: str = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-    api_key: str = os.environ.get("OPENROUTER_API_KEY", "")
+    role: str = "writer"
+    temperature: float = 0.8
+    model_ref: str | None = None
 
-    def _client(self) -> OpenAI:
-        return OpenAI(base_url=self.base_url, api_key=self.api_key)
+    def __post_init__(self) -> None:
+        self.model_ref = self.model_ref or DEFAULT_MODELS.get(self.role)
+        if not self.model_ref:
+            raise ValueError(f"Неизвестная роль '{self.role}' и не задан model_ref.")
+        provider_name, self._model = _split(self.model_ref)
+        self._provider = _resolve_provider(provider_name)
+        self._client = OpenAI(
+            base_url=self._provider.base_url,
+            api_key=self._provider.api_key or "missing",
+        )
 
-    def chat(self, role: str, messages: list[dict], **kw) -> str:
-        """Один ответ целиком."""
-        resp = self._client().chat.completions.create(
-            model=model_for(role), messages=messages, **kw
+    @property
+    def model(self) -> str:
+        return self._model
+
+    def _messages(self, prompt: str, system: str | None):
+        msgs: list[dict] = []
+        if system:
+            msgs.append({"role": "system", "content": system})
+        msgs.append({"role": "user", "content": prompt})
+        return msgs
+
+    def chat(self, prompt: str, *, system: str | None = None, **kw) -> str:
+        resp = self._client.chat.completions.create(
+            model=self._model,
+            messages=self._messages(prompt, system),
+            temperature=kw.pop("temperature", self.temperature),
+            **kw,
         )
         return resp.choices[0].message.content or ""
 
-    def stream(self, role: str, messages: list[dict], **kw) -> Iterator[str]:
-        """Потоковый ответ (для живого чата / SSE)."""
-        stream = self._client().chat.completions.create(
-            model=model_for(role), messages=messages, stream=True, **kw
+    def stream(self, prompt: str, *, system: str | None = None, **kw) -> Iterator[str]:
+        stream = self._client.chat.completions.create(
+            model=self._model,
+            messages=self._messages(prompt, system),
+            temperature=kw.pop("temperature", self.temperature),
+            stream=True,
+            **kw,
         )
         for chunk in stream:
             delta = chunk.choices[0].delta.content
             if delta:
                 yield delta
+
+
+def for_role(role: str, **kw) -> LLM:
+    """Фабрика: LLM-клиент для роли пайплайна (idea/research/architect/writer/critic)."""
+    return LLM(role=role, **kw)
