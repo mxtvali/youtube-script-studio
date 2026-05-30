@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+openai>=1.30
+google-genai>=0.3.0
+sqlmodel>=0.0.16
+python-dotenv>=1.0
+pydantic>=2.6

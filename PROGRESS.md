@@ -1,24 +1,19 @@
 # PROGRESS.md — живое состояние проекта
 
-> Обновляется В КОНЦЕ каждой сессии и коммитится в репо.
-> Это замена «памяти чата» — новая сессия читает это и сразу в курсе.
+> Обновляется В КОНЦЕ каждой сессии и коммитится.
 
-## Статус: MVP, каркас собран
+## Статус: спроектирована полная экосистема; каркас анализа готов
 
 ## ✅ Сделано
-- Скелет проекта (config, pass1_map, main, knowledge_base)
-- `config.max_fps()` — работает, проверено
-- Проход 1 написан (не тестирован на живом API — нужен ключ + сеть)
+- Анализ: `config.py`, `pass1_map.py`, `main.py`, `agent_ide/` (мини-агент). Проверено `py_compile`.
+- Зафиксированы архитектура, стек и дизайн-система (`ARCHITECTURE.md` + мастер-план в Notion).
+- Добавлен фундамент LLM-роутера (`backend/llm/router.py`, OpenRouter / OpenAI-compatible).
 
-## 🔄 Следующее (приоритет сверху)
-1. `pass2_zoom.py` — проход 2 по клипам (startOffset/endOffset, HIGH, высокий fps)
-2. Извлечение кадров ffmpeg по таймкодам
-3. Схема базы знаний (3 слоя: структура/текст/кадры)
+## 🔄 Следующее — Phase 0 (см. `ROADMAP.md`)
+1. Перенести анализ в `backend/analysis/` (config/pass1/pass2), почистить корень.
+2. `backend/config.py` + `.env.example`; `backend/app.py` (FastAPI skeleton, `/health`).
+3. `backend/db/` — SQLite модели (project, idea, research, script).
+4. `web/` — Next.js + Tailwind + shadcn scaffold + дизайн-токены Anthropic-стиля.
 
-## ❓ Открытые решения
-- БД: SQLite или просто JSON+папка кадров? (пока не решено)
-- Интерфейс: CLI на старте
-
-## 📣 HANDOFF следующей сессии
-Прочитай AGENTS.md, потом этот файл. Начни с пункта 1 (`pass2_zoom.py`).
-Стиль кода смотри в `pass1_map.py` (такая же структура `run()`).
+## 📣 HANDOFF
+Начни с Phase 0, пункт 1. Стиль кода — см. `backend/llm/router.py` и `pass1_map.py`.
