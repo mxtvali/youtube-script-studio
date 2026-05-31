@@ -1,36 +1,196 @@
-# Банлисты — слова и синтаксис (анти-слоп линтер)
+# Banned Lexicon (machine-checkable)
 
-> Источник: реальные списки из пресетов (Freaky `<banned_vocabulary>`, DeepSeek, Atelier «No Slop»). EN-термины переносятся как паттерны; рядом — русские аналоги, которые ловит линтер. Это **предупреждения о паттернах**, а не запрет на осознанный приём.
+Lists consumed by ``anti_slop.py``. The Python module embeds these defaults so it
+works standalone; it will also parse this file at runtime and **merge** any extra
+entries, so editing here customizes the checker without touching code.
 
-## Синтаксические баны
-- **Негативные конструкции / «Not X but Y».** Не определяй через отрицание. `«не злость, а страх» → «это был страх»`; `«не посмотрел» → «отвёл взгляд»`. Баны: *Not X but Y / No X just Y / It was not X it was Y*.
-- **Каскады риторических вопросов** (3+ подряд). Один — можно.
-- **Многоточие** `...` в нарративе.
-- **Em-dash** `—` как способ изобразить драму/само-перебив без причины в сцене.
-- **Старт предложения с** «Or / And / But» (и рус. «И… / Но… / Или…» как тик).
-- **Ложная интенсивность повтором:** «I X, really X», «не просто X — а X²».
-- **Объявление паузы словами** вместо ритма: «время будто застыло», «повисла тишина», «momentous pause».
+## Parsing contract
 
-## Заезженная лексика (EN, ядро из пресетов)
-`breath hitching/catching, husky, throaty, guttural, calloused, pupils blown wide/dilated, predatory, wolfish/feral grin, ozone, velvet, vise/vice, furnace, structural integrity, deep curve, slick, musk, shivers down (the) spine, barely above a whisper, fresh meat, jaw clenched, nails biting`
+- Each section is introduced by a level-3 heading whose text is an ALL-CAPS
+  section id (e.g. `### EN_VOCAB`).
+- Entries are markdown list items: a line beginning with `- `.
+- Blank lines and any non-list prose are ignored.
+- In `EN_SYNTAX` and `RU_SYNTAX`, each entry is `label :: regex` (Python `re`,
+  matched case-insensitively, Unicode). Everything after the first ` :: ` is the
+  raw pattern.
+- In vocab/filler/hedging sections, each entry is a literal word or phrase;
+  the checker matches it on word boundaries, case-insensitively.
 
-## Звериные глаголы речи / голос-как-материал
-`purr, growl, rumble, hiss, bark, snarl`; `velvety/silky/gravelly/venomous voice`, `voice dripping with / laced with`, `words like honey/ice/knives`.
+---
 
-## Глаза-как-табло
-`eyes darkened/blazed/flashed/burned/hardened/softened` — глаза не транслируют эмоции; покажи поведение.
+### EN_VOCAB
+- delve
+- tapestry
+- testament to
+- a testament
+- realm
+- in the realm of
+- navigate the complexities
+- navigating the complexities
+- foster
+- leverage
+- unlock
+- unleash
+- elevate
+- embark
+- journey
+- landscape
+- ever-evolving
+- ever-changing
+- fast-paced world
+- in today's world
+- in today's digital age
+- when it comes to
+- the world of
+- at the end of the day
+- needless to say
+- it goes without saying
+- beacon
+- treasure trove
+- game-changer
+- game changer
+- plethora
+- myriad
+- robust
+- seamless
+- seamlessly
+- cutting-edge
+- state-of-the-art
+- paradigm shift
+- harness the power
+- dive deep
+- deep dive
+- in conclusion
+- in summary
+- last but not least
+- first and foremost
+- rest assured
+- look no further
+- whopping
+- boasts
+- nestled
+- bustling
+- vibrant
+- pivotal
+- crucial
+- utilize
+- utilization
+- furthermore
+- moreover
+- aforementioned
 
-## Сердце/пульс и висцералка
-`heart hammered/slammed/pounded/skipped a beat`, `pulse racing/thundering`, `butterflies`, `a pit in the stomach`, `breath they didn't know they were holding`, `a wave of [emotion] washed over`.
+### EN_PHYSIO_CLICHE
+- heart hammered
+- heart pounding
+- heart pounded
+- heart racing
+- pulse raced
+- pulse spiked
+- heart skipped a beat
+- breath hitched
+- breath caught
+- breath catching
+- shivers down her spine
+- shivers down his spine
+- shiver down the spine
+- shivers down the spine
+- chills down the spine
+- butterflies in the stomach
+- stomach dropped
+- a pit in the stomach
+- knuckles whitened
+- jaw clenched
+- jaw tightened
+- blood ran cold
+- blood turned to ice
+- a wave of
+- released a breath
+- let out a breath she didn't know
+- let out a breath he didn't know
+- eyes darkened
+- eyes blazed
+- gaze hardened
+- sent shivers
 
-## Мёртвые переходы и баззворды
-`at the end of the day, in the grand scheme of things, when all is said and done, needless to say, for all intents and purposes`; `tapestry of emotions, beacon of hope, realm of possibilities, testament to, navigate (this relationship), unpack (feelings), delve into`.
+### EN_SYNTAX
+- not_x_but_y :: \bnot\s+\w+(?:\s+\w+){0,4},?\s+but\s+\w+
+- it_was_not_x_it_was_y :: \bit\s+(?:was|is|wasn't|isn't)\s+not\b.*\bit\s+(?:was|is)\b
+- no_x_just_y :: \bno\s+\w+,?\s+just\s+\w+
+- in_conclusion :: \bin\s+(?:conclusion|summary)\b
+- without_further_ado :: \bwithout\s+further\s+ado\b
+- lets_dive_in :: \blet'?s\s+(?:dive|jump)\s+(?:in|into|right in)\b
+- buckle_up :: \bbuckle\s+up\b
+- little_did_they_know :: \blittle\s+did\s+(?:they|he|she|i|we)\s+know\b
+- in_this_video_we :: \bin\s+this\s+video,?\s+(?:we|i|i'?ll|we'?ll)\b
+- ellipsis_overuse :: \.\.\.
+- em_dash_overuse :: \s—\s
+- rhetorical_question_cascade :: \?[^.?!\n]*\?[^.?!\n]*\?
 
-## Гиперболы и «сертификация подлинности»
-`impossibly/inhumanly/unreasonably/uncannily + adj`; `a real smile, genuine concern, true anger, literally` (для не-буквального). *Если приходится сертифицировать эмоцию как «настоящую» — текст не сделал её настоящей.*
+### RU_VOCAB
+- сердце бешено колотилось
+- сердце колотилось
+- мурашки по коже
+- холодок пробежал по спине
+- кровь застыла в жилах
+- затаив дыхание
+- в этом видео мы расскажем
+- в этом видео я расскажу
+- не секрет, что
+- ни для кого не секрет
+- в современном мире
+- каждый из нас
+- давайте разберёмся
+- давайте разберемся
+- дамы и господа
+- оставайтесь с нами
+- без лишних слов
+- подведём итог
+- подведем итог
+- на протяжении многих веков
+- как говорится
+- стоит отметить, что
+- нельзя не сказать
+- захватывающий дух
 
-## Русские клише (ловим аналоги)
-«сердце бешено колотилось», «по спине пробежал холодок/мурашки», «время будто застыло», «глаза вспыхнули/потемнели», «по венам разлился», «затаив дыхание», «в воздухе повисло напряжение», «холодок пробежал», «ком в горле», «эмоции захлестнули».
+### RU_SYNTAX
+- ne_x_a_y :: \bне\s+\w+,\s+а\s+\w+
 
-## Бан-тон
-Melodrama, flowery language, purple prose, клинический/медицинский язык (если не по теме).
+### FILLER
+- basically
+- actually
+- literally
+- really
+- very
+- just
+- simply
+- quite
+- pretty much
+- kind of
+- sort of
+- you know
+- i mean
+- so yeah
+- and stuff
+- or whatever
+- to be honest
+- honestly
+- obviously
+- of course
+- as you can see
+- as we all know
+
+### HEDGING
+- i think
+- i guess
+- maybe
+- perhaps
+- probably
+- it seems
+- it appears
+- somewhat
+- arguably
+- in my opinion
+- i would say
+- more or less
+- to some extent
+- if i'm being honest

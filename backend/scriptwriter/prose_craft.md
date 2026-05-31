@@ -1,64 +1,140 @@
-# Крафт прозы — анти-слоп библия Script Studio
+# Prose Craft — Scriptwriter Reference
 
-> Дистиллировано суб-агентами из 4 топовых пресетов SillyTavern (Atelier 2.0 «No Slop» + «Writing Style Library»; Nemo Engine v10 «Narrative Vex» + CoT; Freaky Frankenstein 4 «Anti-Slop»; DeepSeek V4 Pro). RP/NSFW/jailbreak-механика отброшена — оставлен только переносимый крафт для **закадровых YouTube-сценариев**.
+Distilled, generalizable craft for writing **YouTube video scripts** that hold
+attention and read like a person wrote them. These principles are extracted from
+strong narrative-craft sources and re-pointed at spoken-word video scripts.
 
-## 0. Философия
-- **Каждая строчка имеет вес.** Нет сегмента без функции. Несущий вопрос любого блока: *«Что меняется оттого, что этот блок прозвучал?»* Если зритель ничего не узнал/не захотел/не напрягся — режь.
-- **Не substitute cleverness for substance.** *«Sincerity is harder than snark; specificity is harder than comparison.»* Конкретика бьёт сравнение.
-- **Анти-слоп ≠ сухость.** Банлисты — это предупреждения о паттернах, а не чек-лист для параноидальной вычитки. Приём, применённый осознанно и заработанный моментом, — это крафт. Зритель должен кайфовать, а не задыхаться от стерильности.
+> **Inversion note.** Some craft traditions (fiction / roleplay prose) *ban*
+> hooks, calls-to-action, direct address, and exposition. In a YouTube script
+> those are **allowed and often required** — a script talks *to* a viewer and
+> must earn the next 10 seconds. We keep the durable craft (rhythm, concreteness,
+> show-don't-tell, anti-cliche) and drop the fiction-only prohibitions.
 
-## 1. Правило камеры (объективный сенсорный реализм)
-- Описывай только то, что **видно и слышно**: конкретные действия, физические состояния, сырые сенсорные данные. Не абстракции, не догадки.
-- **Макро вместо микро:** заменяй киношные микро-выражения («зрачки расширились», «дыхание перехватило») на крупные наблюдаемые действия и факты.
-- **Конкретика вместо сравнений:** где сравнение не проясняет — давай точную деталь/цифру/факт. *«A good simile makes the reader see the original thing more clearly; a quippy one makes them see the writer.»*
-- **Якорь в детали:** одна специфическая деталь, которую «заметил бы только этот рассказчик», вместо общих слов. Бытовая фактура (плохой кофе, задержка перед ложью, телефон, который проверяют слишком часто) оживляет закадр.
+> **Hard rule — NEVER invent facts.** Every claim, number, name, quote, date, or
+> example must come from the supplied research. If research is silent, say less
+> or frame it as an open question. Fabricated specificity is the worst slop.
 
-## 2. Show, don't tell
-Давай факт/действие/выбор — пусть зритель сам почувствует вес. Не наклеивай ярлык эмоции и не пересказывай подтекст словами.
+---
 
-| Told (слабо) | Shown (сильно) |
-|---|---|
-| «Это было шокирующе/важно/трагично» | конкретный факт, цифра, действие — вес сам считывается |
-| «Тон был резким» | дай содержание реплики + контекст, ярлык убери |
-| «Тишина говорила о многом» | покажи, что делается во время паузы |
-| «Время будто остановилось» | пауза создаётся **ритмом** фразы, а не объявлением паузы |
-| «По спине пробежал холодок» | заезженная висцералка — вырезать |
+## 1. The Camera/Lens Rule (show, don't tell)
 
-## 3. Ритм и синтаксис
-- **Варьируй длину предложений** — длина идёт за фокусом внимания, а не за «литературностью».
-- **На пике — рубленые короткие.** *«Sentences lengthen with intensity and break short when composure fails.»* Закрутка мысли длинным периодом → резкий короткий вывод.
-- **Анти-вода:** *«Do not pad scenes to fill length. Say what needs saying, then stop.»*
-- **Не подделывай интенсивность повтором** («I X, really X», «не просто X — а X в квадрате»). Одно точное слово делает работу лучше.
-- Тире и многоточие — это пунктуация, а не способ изобразить драму. Без само-перебивов без причины.
+Write what a camera and microphone could capture, then let meaning land on the
+viewer. Prefer the observable over the abstract.
 
-## 4. Стилевые регистры (style = control surface)
-Один опорный голос на видео + один вспомогательный под конкретную задачу. Оси настройки: **Distance** (близко/средне/широко), **Texture** (скупо/заземлённо/насыщенно), **Temperature** (тепло/холод/комично/жёстко/формально), **Diction** (простая по умолчанию; техническая — где нужна экспертиза; высокая — только если масштаб заслужен).
+- **Tell (weak):** "This mistake was incredibly costly."
+- **Show (strong):** "They shipped it Friday. By Monday, 40% of users had
+  uninstalled." *(only if the numbers are in research)*
 
-| Регистр | Формат канала |
-|---|---|
-| **Living Contemporary** (дефолт: близко, гибко, сильные глаголы) | базовый голос любого канала |
-| **Rough Skeptic** (сухое наблюдение, учёт стимулов/цен/рисков) | расследования, разборы, критика |
-| **Transparent Kinetic** (активный залог, чистая причинно-следственная хореография) | туториалы, «как это работает» |
-| **Plain Uncanny** (будничная подача невозможного + один бытовой якорь) | наука, странные факты, мистика |
-| **Comic Digressive** (отступления, которые окупаются; deadpan-эскалация) | юмор, работающий на смысл |
-| **Recursive Interiority** (закрутка мысли + резкий вывод) | видео-эссе, разбор сложной идеи |
-| **Elevated Chronicle** (формальный размеренный ритм; редко) | эпичные/исторические моменты |
-| **Destabilized Perception** (восприятие плывёт раньше фактов) | тру-крайм, хоррор-тон |
+Concrete moves:
+- Replace adjectives of judgment ("amazing", "huge", "terrible") with the
+  specific thing that earns the judgment.
+- Turn abstractions into a demonstration, a number, a before/after, or a single
+  vivid example the viewer can picture.
+- When you cannot show (research is thin), shorten — do not inflate.
 
-## 5. Narrative drive, хуки и петли (retention-движок)
-- **Telos:** каждая секция знает свою функцию. *«No consensus sludge: choose a direction, then write it.»*
-- **Каркас бита:** First beat → Middle → **Turn** (точка, после которой сцена не может остаться прежней) → Final beat.
-- **Посадка бита / ре-хук:** заканчивай блок одним из пяти — *reveal / reversal / смена отношения к теме / заложенное последствие / новое давление, переформулирующее следующий блок.* *«Do not ask what happens next. Create a live situation.»*
-- **Open loop:** *«Заканчивай сегмент так, чтобы остался вопрос/ожидание»* (принцип «deliberately incomplete» из DeepSeek, очищенный от RP). Сей объект/обещание заранее → возвращайся к нему (callback).
-- **Палитра давления** (чек-лист ставок): secret (загадка), clock (дедлайн/таймер), cost (ставка), debt (незакрытый долг внимания), desire, danger, leverage, changing world state.
-- **Тест петли любопытства:** у блока должна быть инерция, которая работает, **даже если зритель пассивен**. Убери зрителя — если «ничего не двигается», напряжения нет.
-- **Эскалация через повтор:** арки строятся из повторяющихся решений при растущем давлении.
+## 2. Concrete Sensory Specificity
 
-## 6. Что НЕ брать из RP-пресетов (важные инверсии)
-- **Хуки, прямое «ты» и финальный CTA — для YouTube это НОРМА.** В RP запрещены «вопрос-интервью» и «передача хода зрителю»; у нас прямое обращение к аудитории и call-to-action — легитимные инструменты. Бери дух (не вырождать в пустое заискивание), а не запрет.
-- **Один сильный риторический вопрос в хуке работает.** Запрещены только *стопки* из трёх и саркастичный закадр-кривляние.
-- **Экспозицию НЕ запрещаем.** В RP объяснять известное — грех; в объясняющем видео экспозиция для зрителя и есть работа.
-- **НИКОГДА не выдумывай факты.** В пресетах есть механика «изобрети 2–5 фактов и подай как найденное» — для фактического/образовательного контента это прямой путь к уверенной дезинформации. Факты берём из ресёрча (Gemini/Perplexity), «invented specificity» допустима только в художественно-иллюстративных кусках.
-- Отбрасываем: NSFW/гор, jailbreak-преамбулы, ролеплейную механику ходов (`<user>`/POV/«не пилотируй пользователя»), обязательные head-to-toe описания персонажей, движковый синтаксис (`♢ !! [LAW]`, `setvar::`).
+Specific beats generic every time. Names, quantities, places, objects, and
+actions create the feeling of "this person actually knows."
 
-→ Конкретные банлисты слов и синтаксиса: см. `banned_lexicon.md`. Пайплайн ролей, CoT-чек-лист и скоркарта: см. `script_rubric.md`.
+- Swap categories for instances: "a tool" -> "the exact tool named in research."
+- Use real units, real timeframes, real costs (from research only).
+- One sharp detail outperforms three vague ones. Cut the vague ones.
+
+## 3. Sentence Rhythm & Variation
+
+Spoken scripts live or die on cadence. Monotone sentence length is the audio
+equivalent of a flat line.
+
+- Vary sentence length deliberately. Follow a long, winding sentence with a
+  short one. Three words. Then breathe.
+- Read every line aloud (or imagine it). If you stumble, the viewer will too.
+- Front-load the point. Spoken viewers cannot re-read, so the payload goes early
+  in the sentence.
+- Prefer strong verbs over verb + adverb. "Sprinted" over "ran quickly."
+- Contractions are correct for spoken delivery. Write how people talk.
+
+## 4. Style Registers (pick one primary, blend one secondary)
+
+Registers are executable instincts for cadence, diction, and distance. The topic
+and the beat choose the register; shift as the script turns.
+
+1. **Conversational Direct** — default. Close, plain, second-person, honest.
+   Talks straight to one viewer. Most explainers live here.
+2. **Explainer Clarity** — teaching mode. Clean cause-and-effect, ordered steps,
+   one idea per sentence, concrete examples after each abstraction.
+3. **Story Drive** — narrative spine. Scene, stakes, turn, payoff. Used for
+   case studies, mini-documentaries, "how it happened" segments.
+4. **Investigative** — building a case. Evidence, sourcing, the slow reveal.
+   Withhold the verdict; let the facts stack.
+5. **High-Energy / Hype** — fast, punchy, momentum-forward for entertainment,
+   reactions, or launches. Short lines. Earned, not constant.
+6. **Reflective / Essayist** — slower, thoughtful, lets an idea breathe.
+   Good for video essays and personal takes.
+7. **Authority / Expert** — calm, precise, technical when expertise matters.
+   Names mechanisms; respects the viewer's intelligence.
+8. **Comedic / Playful** — humor that reveals truth, not random quips. The joke
+   serves the point and belongs to the topic's logic.
+
+**Routing:** Start in Conversational Direct. Borrow Explainer Clarity for the
+teaching beats, Story Drive for the example beats, Investigative for the proof
+beats. Use Hype and Comedic sparingly so they keep force.
+
+## 5. Retention Engine
+
+### Hook (< 15 seconds)
+The opening must create a reason to stay before any intro, logo, or throat-
+clearing. Strong hook ingredients (use 1-2, from research only):
+- A concrete, surprising fact or result.
+- A sharp question the viewer already feels.
+- A visible stake: what they gain or avoid.
+- A promise of the payoff, stated plainly.
+
+Banned openers: "In this video we'll talk about...", "Hey guys, welcome back..."
+as the *first* line, "Before we begin...", "Without further ado...".
+
+### Open Loops
+Plant questions you answer later. Open at least one loop per minute; close every
+loop you open. An unclosed loop is a broken promise; a never-opened script is
+flat.
+
+### Narrative Pressure Palette
+Four reliable pressures that make a line *pull*:
+- **Secret** — something withheld the viewer wants revealed.
+- **Clock** — time pressure, urgency, a countdown, a deadline.
+- **Cost** — what is at stake, what could be lost, the price of getting it wrong.
+- **Debt** — an unresolved obligation or unanswered question owed to the viewer.
+
+Name the pressure for each segment. A segment with none is a candidate for cuts.
+
+### Re-hook Rhythm (every 30-60s)
+Attention decays. Every 30-60 seconds, re-earn it: a new loop, a turn, a payoff,
+a pattern interrupt, or a fresh concrete detail. Avoid long stretches with no
+new tension or reward.
+
+### Promise <-> Payoff
+Whatever the hook promised, the body must deliver and the close must confirm.
+Map each promise to its payoff. Unpaid promises feel like a scam; unpromised
+payoffs feel random.
+
+### Direct Address & CTAs (allowed)
+Talk to the viewer ("you"). CTAs are legitimate, but earn them — tie the ask to
+the value just delivered, place it at a natural payoff, and keep it short.
+
+## 6. Lines Must Have Weight
+
+Every line should do at least one job: advance the **promise**, raise or release
+**tension**, or deliver **information** the viewer wants. A line that does none
+is a *dead line* — cut it or rewrite it. Confirmation-only lines, restated
+points, and filler transitions are the usual offenders.
+
+## 7. Anti-Slop Discipline
+
+See ``banned_lexicon.md`` for the machine-checkable lists. In prose terms:
+- No empty intensifiers or hype words doing the work specifics should do.
+- No "Not X, but Y" reflexive contrast as a default rhythm.
+- No rhetorical-question cascades to fake thought.
+- No stock physiological clichés ("heart pounding", "shivers down the spine").
+- No gratuitous em-dashes or ellipses standing in for real rhythm.
+- No "In conclusion / In summary" wrap-ups; just land the point.
+- These are pattern warnings, not a freeze. Deliberate, earned use is craft.
