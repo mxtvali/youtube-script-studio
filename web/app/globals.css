@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Warm, Anthropic-inspired light theme.
+ * All tokens are HSL channel triplets so Tailwind's `hsl(var(--token) / a)`
+ * pattern keeps opacity utilities working.
+ */
+@layer base {
+  :root {
+    --cream: 48 33% 97%; /* #FAF9F5 */
+    --background: 40 30% 96%; /* #F7F4EF */
+    --surface: 0 0% 100%;
+    --surface-muted: 40 24% 93%;
+
+    --foreground: 24 16% 18%;
+    --ink: 24 16% 16%; /* deep warm ink */
+    --ink-muted: 28 8% 42%;
+
+    --border: 36 18% 87%;
+    --input: 36 18% 87%;
+    --ring: 14 56% 53%;
+
+    --clay: 14 56% 53%; /* #C96442 */
+    --clay-foreground: 48 33% 98%;
+    --clay-soft: 16 60% 92%;
+
+    --amber: 33 78% 52%; /* value highlight */
+    --amber-foreground: 28 40% 16%;
+    --amber-soft: 38 82% 90%;
+
+    --destructive: 6 62% 48%;
+    --destructive-foreground: 48 33% 98%;
+
+    --radius: 1rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-ink font-sans antialiased;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-serif tracking-tight text-ink;
+  }
+
+  /* Warm, subtly textured selection */
+  ::selection {
+    background: hsl(var(--amber-soft));
+    color: hsl(var(--amber-foreground));
+  }
+
+  /* Slim, warm scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* Amber 'value' highlight for words/lines that must earn their weight. */
+  .value-highlight {
+    @apply rounded-md bg-amber-soft px-1 text-amber-foreground;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+}
