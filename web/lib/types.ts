@@ -2,8 +2,8 @@
  * Shared domain types for the frontend.
  *
  * These mirror the backend SQLModel tables (`backend/db/models.py`) and the
- * product pipeline described in `SHARED_SPEC.md`. JSON columns on the backend
- * (suffixed `_json`) are represented here as parsed, structured objects.
+ * product pipeline. JSON columns on the backend (suffixed `_json`) are
+ * represented here as parsed, structured objects.
  */
 
 /** Lifecycle stage of a project, mirroring the product flow. */
@@ -22,7 +22,6 @@ export type ScriptStatus = "draft" | "in_progress" | "final";
 
 /**
  * Scriptwriter pipeline stage for a single script version.
- * Mirrors the pipeline: Архитектор → Сценарист → Линтер → Критик, plus final.
  */
 export type ScriptStage =
   | "architect"
@@ -139,4 +138,95 @@ export interface Script {
   versions?: ScriptVersion[];
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * The distilled creative DNA for a project's channel/video direction.
+ * Filled conversationally by the Idea Director and refined across stages.
+ */
+export interface ChannelDNA {
+  project_id: number;
+  niche?: string | null;
+  angle?: string | null;
+  audience?: string | null;
+  tone?: string | null;
+  summary?: string | null;
+  hooks_that_work: string[];
+  gaps_to_exploit: string[];
+  audience_promises: string[];
+  recurring_beats: string[];
+  pacing: string[];
+  competitor_titles: string[];
+  competitor_handles: string[];
+  updated_at?: string | null;
+}
+
+/** Result of locking in the idea: auto-filled DNA + advanced project. */
+export interface IdeaFinalizeResult {
+  dna: ChannelDNA;
+  project: Project;
+  llm_used: boolean;
+  note?: string | null;
+}
+
+/** Outbound provider config (API key masked to a boolean). */
+export interface ProviderView {
+  base_url?: string | null;
+  has_key: boolean;
+}
+
+/** Inbound provider config (base URL + optional API key). */
+export interface ProviderSetting {
+  base_url?: string;
+  api_key?: string;
+}
+
+/** Effective router configuration (API keys masked). */
+export interface SettingsView {
+  default_provider?: string | null;
+  default_model?: string | null;
+  roles: Record<string, string>;
+  providers: Record<string, ProviderView>;
+  available_roles: string[];
+}
+
+/** Inbound settings update from the Settings page. */
+export interface SettingsPayload {
+  default_provider?: string | null;
+  default_model?: string | null;
+  roles: Record<string, string>;
+  providers: Record<string, ProviderSetting>;
+}
+
+/** Outcome of a role connectivity probe. */
+export interface RoleTestResult {
+  ok: boolean;
+  role: string;
+  model_ref?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  latency_ms?: number | null;
+  sample?: string | null;
+  error?: string | null;
+}
+
+/** A single parsed competitor video title. */
+export interface CompetitorTitleItem {
+  title: string;
+  url?: string | null;
+  views?: number | null;
+}
+
+/** Parsed titles (or an error) for one competitor channel. */
+export interface CompetitorChannelResult {
+  handle: string;
+  url?: string | null;
+  titles: CompetitorTitleItem[];
+  error?: string | null;
+}
+
+/** Aggregate response for a competitor-titles request. */
+export interface CompetitorTitlesResponse {
+  channels: CompetitorChannelResult[];
+  all_titles: string[];
 }

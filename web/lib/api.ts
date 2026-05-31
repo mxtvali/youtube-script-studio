@@ -79,6 +79,11 @@ export const api = {
     json?: unknown,
     options?: ApiFetchOptions,
   ) => apiFetch<T>(path, { ...options, method: "POST", json }),
+  put: <T = unknown>(
+    path: string,
+    json?: unknown,
+    options?: ApiFetchOptions,
+  ) => apiFetch<T>(path, { ...options, method: "PUT", json }),
   patch: <T = unknown>(
     path: string,
     json?: unknown,
@@ -97,24 +102,19 @@ export interface StreamSSEOptions {
   headers?: Record<string, string>;
 }
 
-/**
- * POST to an SSE endpoint and invoke `onChunk` for each `data:` payload as it
- * streams in. Resolves once the stream closes.
- *
- * The backend streams plain text deltas via Server-Sent Events. A literal
- * `data: [DONE]` line (OpenAI-style) is treated as the end-of-stream sentinel
- * and is not forwarded to `onChunk`.
- *
- * @param url   Path or absolute URL of the SSE endpoint.
- * @param body  JSON-serializable request body.
- * @param onChunk Callback invoked with each decoded text chunk.
- */
-export async function streamSSE(
+/** A single parsed Server-Sent Event frame. */
+export interface SSEEvent {
+  /** The `event:` name, or null for a default (unnamed) event. */
+  event: string | null;
+  /** The concatenated `data:` payload (a string; often JSON). */
+  data: string;
+}
+
+async function openSSE(
   url: string,
   body: unknown,
-  onChunk: (chunk: string) => void,
-  options: StreamSSEOptions = {},
-): Promise<void> {
+  options: StreamSSEOptions,
+): Promise<Response> {
   const res = await fetch(apiUrl(url), {
     method: options.method ?? "POST",
     headers: {
@@ -125,26 +125,42 @@ export async function streamSSE(
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal: options.signal,
   });
-
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => "");
     throw new ApiError(res.status, text);
   }
+  return res;
+}
 
-  const reader = res.body.getReader();
+/**
+ * POST to an SSE endpoint and invoke `onEvent` for each fully-parsed event
+ * frame (event name + data). This is the preferred helper: it lets callers
+ * distinguish `delta`, `error`, and `done` events. Resolves once the stream
+ * closes.
+ */
+export async function streamSSEEvents(
+  url: string,
+  body: unknown,
+  onEvent: (event: SSEEvent) => void,
+  options: StreamSSEOptions = {},
+): Promise<void> {
+  const res = await openSSE(url, body, options);
+  const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
   const flushEvent = (raw: string) => {
-    // An SSE event may contain multiple `data:` lines; concatenate them.
-    const dataLines = raw
-      .split("\n")
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).replace(/^ /, ""));
+    let eventName: string | null = null;
+    const dataLines: string[] = [];
+    for (const line of raw.split("\n")) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).replace(/^ /, ""));
+      }
+    }
     if (dataLines.length === 0) return;
-    const data = dataLines.join("\n");
-    if (data === "[DONE]") return;
-    onChunk(data);
+    onEvent({ event: eventName, data: dataLines.join("\n") });
   };
 
   // eslint-disable-next-line no-constant-condition
@@ -152,15 +168,36 @@ export async function streamSSE(
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-
     let sep: number;
-    // Events are separated by a blank line (\n\n).
     while ((sep = buffer.indexOf("\n\n")) !== -1) {
       const rawEvent = buffer.slice(0, sep);
       buffer = buffer.slice(sep + 2);
       flushEvent(rawEvent);
     }
   }
-
   if (buffer.trim().length > 0) flushEvent(buffer);
+}
+
+/**
+ * POST to an SSE endpoint and invoke `onChunk` for each `data:` payload as it
+ * streams in. Resolves once the stream closes. A literal `data: [DONE]` line
+ * is treated as the end-of-stream sentinel and is not forwarded.
+ *
+ * Prefer {@link streamSSEEvents} for endpoints that emit typed events.
+ */
+export async function streamSSE(
+  url: string,
+  body: unknown,
+  onChunk: (chunk: string) => void,
+  options: StreamSSEOptions = {},
+): Promise<void> {
+  await streamSSEEvents(
+    url,
+    body,
+    (event) => {
+      if (event.data === "[DONE]") return;
+      onChunk(event.data);
+    },
+    options,
+  );
 }
