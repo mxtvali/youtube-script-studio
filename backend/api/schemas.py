@@ -79,6 +79,110 @@ class IdeaMessageOut(ORMModel):
 
 
 # --------------------------------------------------------------------------- #
+# Channel DNA
+# --------------------------------------------------------------------------- #
+class ChannelDNAOut(BaseModel):
+    """The distilled creative DNA for a project (list fields default empty)."""
+
+    project_id: int
+    niche: Optional[str] = None
+    angle: Optional[str] = None
+    audience: Optional[str] = None
+    tone: Optional[str] = None
+    summary: Optional[str] = None
+    hooks_that_work: List[str] = Field(default_factory=list)
+    gaps_to_exploit: List[str] = Field(default_factory=list)
+    audience_promises: List[str] = Field(default_factory=list)
+    recurring_beats: List[str] = Field(default_factory=list)
+    pacing: List[str] = Field(default_factory=list)
+    competitor_titles: List[str] = Field(default_factory=list)
+    competitor_handles: List[str] = Field(default_factory=list)
+    updated_at: Optional[datetime] = None
+
+
+class ChannelDNAPatch(BaseModel):
+    """Partial update for a project's Channel DNA (all fields optional)."""
+
+    niche: Optional[str] = None
+    angle: Optional[str] = None
+    audience: Optional[str] = None
+    tone: Optional[str] = None
+    summary: Optional[str] = None
+    hooks_that_work: Optional[List[str]] = None
+    gaps_to_exploit: Optional[List[str]] = None
+    audience_promises: Optional[List[str]] = None
+    recurring_beats: Optional[List[str]] = None
+    pacing: Optional[List[str]] = None
+    competitor_titles: Optional[List[str]] = None
+    competitor_handles: Optional[List[str]] = None
+
+
+class IdeaFinalizeResult(BaseModel):
+    """Result of locking in the idea: the auto-filled DNA + advanced project."""
+
+    dna: ChannelDNAOut
+    project: ProjectOut
+    llm_used: bool = False
+    note: Optional[str] = None
+
+
+# --------------------------------------------------------------------------- #
+# Settings / router configuration
+# --------------------------------------------------------------------------- #
+class ProviderSetting(BaseModel):
+    """Inbound provider config (base URL + optional API key)."""
+
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+
+
+class ProviderView(BaseModel):
+    """Outbound provider config (key is masked to a boolean)."""
+
+    base_url: Optional[str] = None
+    has_key: bool = False
+
+
+class SettingsPayload(BaseModel):
+    """Inbound settings update from the Settings page."""
+
+    default_provider: Optional[str] = None
+    default_model: Optional[str] = None
+    roles: Dict[str, str] = Field(default_factory=dict)
+    providers: Dict[str, ProviderSetting] = Field(default_factory=dict)
+
+
+class SettingsView(BaseModel):
+    """Outbound effective settings (API keys masked)."""
+
+    default_provider: Optional[str] = None
+    default_model: Optional[str] = None
+    roles: Dict[str, str] = Field(default_factory=dict)
+    providers: Dict[str, ProviderView] = Field(default_factory=dict)
+    available_roles: List[str] = Field(default_factory=list)
+
+
+class RoleTestRequest(BaseModel):
+    """Request to ping a role (or an explicit model ref) for reachability."""
+
+    role: str = "idea"
+    model_ref: Optional[str] = None
+
+
+class RoleTestResult(BaseModel):
+    """Outcome of a role connectivity probe."""
+
+    ok: bool
+    role: str
+    model_ref: Optional[str] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    latency_ms: Optional[int] = None
+    sample: Optional[str] = None
+    error: Optional[str] = None
+
+
+# --------------------------------------------------------------------------- #
 # Research
 # --------------------------------------------------------------------------- #
 class ResearchRequest(BaseModel):
@@ -141,6 +245,44 @@ class AnalyzeResponse(BaseModel):
 
 
 # --------------------------------------------------------------------------- #
+# Competitor channel title parsing
+# --------------------------------------------------------------------------- #
+class CompetitorTitlesRequest(BaseModel):
+    """Request to parse recent video titles from competitor channels."""
+
+    handles: List[str] = Field(
+        min_length=1,
+        description="Channel handles (@name) or full channel/video URLs.",
+    )
+    limit: int = Field(default=15, ge=1, le=60)
+    save_to_dna: bool = True
+
+
+class CompetitorTitleItem(BaseModel):
+    """A single parsed video title."""
+
+    title: str
+    url: Optional[str] = None
+    views: Optional[int] = None
+
+
+class CompetitorChannelOut(BaseModel):
+    """Parsed titles (or an error) for one competitor channel."""
+
+    handle: str
+    url: Optional[str] = None
+    titles: List[CompetitorTitleItem] = Field(default_factory=list)
+    error: Optional[str] = None
+
+
+class CompetitorTitlesResponse(BaseModel):
+    """Aggregate response for a competitor-titles request."""
+
+    channels: List[CompetitorChannelOut] = Field(default_factory=list)
+    all_titles: List[str] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
 # Scripts
 # --------------------------------------------------------------------------- #
 class ScriptRequest(BaseModel):
@@ -190,12 +332,25 @@ __all__ = [
     "ProjectOut",
     "IdeaMessageIn",
     "IdeaMessageOut",
+    "ChannelDNAOut",
+    "ChannelDNAPatch",
+    "IdeaFinalizeResult",
+    "ProviderSetting",
+    "ProviderView",
+    "SettingsPayload",
+    "SettingsView",
+    "RoleTestRequest",
+    "RoleTestResult",
     "ResearchRequest",
     "ResearchDocOut",
     "ResearchResponse",
     "AnalyzeRequest",
     "CompetitorVideoOut",
     "AnalyzeResponse",
+    "CompetitorTitlesRequest",
+    "CompetitorTitleItem",
+    "CompetitorChannelOut",
+    "CompetitorTitlesResponse",
     "ScriptRequest",
     "ScriptOut",
     "ScriptVersionOut",

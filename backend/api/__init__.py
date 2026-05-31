@@ -17,9 +17,12 @@ logger = logging.getLogger("yss.api")
 _ROUTER_MODULES: tuple[str, ...] = (
     "backend.api.projects",
     "backend.api.ideas",
+    "backend.api.dna",
     "backend.api.research",
     "backend.api.analysis",
+    "backend.api.competitors",
     "backend.api.scripts",
+    "backend.api.settings",
 )
 
 

@@ -2,32 +2,36 @@
 
 Every LLM call in the app goes through this router. It is role-based: each
 role (idea, research, architect, writer, critic, linter, vision) maps to a
-``"provider:model"`` reference. Providers are resolved from the environment so
+``"provider:model"`` reference. Providers are resolved from configuration so
 the user can point any role at any OpenAI-compatible gateway.
+
+Configuration precedence
+------------------------
+Config keys (``DEFAULT_PROVIDER``, ``DEFAULT_MODEL``, ``MODEL_<ROLE>``,
+``PROVIDER_<NAME>_BASE_URL``, ``PROVIDER_<NAME>_API_KEY``) are resolved via
+:func:`_cfg`, which checks, in order:
+
+1. **Runtime overrides** set by the in-app Settings page
+   (:func:`set_runtime_config`).
+2. **Persisted settings** loaded lazily from the ``Setting`` DB table.
+3. **Environment variables** (``.env``).
+
+This lets the user tune models live from the website without editing ``.env``,
+while keeping ``.env`` as the source of truth on a cold boot.
 
 Default setup
 -------------
 The app is **OpenAI-compatible first and vendor-neutral**. By default every
 role talks to your *local* OpenAI-compatible gateway (LM Studio / llama.cpp /
-LiteLLM / text-generation-webui / your own proxy) at ``http://localhost:8080/v1``.
-Whatever model your gateway serves (Gemini or anything else) is up to you.
-
-Nothing is locked to any vendor:
-
-* ``DEFAULT_PROVIDER`` (default ``"local"``) and ``DEFAULT_MODEL`` (default
-  ``"gemini"``) set the fallback ``provider:model`` for every role.
-* ``PROVIDER_LOCAL_BASE_URL`` points the ``local`` provider at your endpoint.
-* OpenRouter, OpenAI, Google's hosted Gemini, or any custom gateway are all
-  **optional** - enable one only if you decide to, by setting its key/base URL
-  and pointing a role at it via a ``MODEL_<ROLE>`` override.
+LiteLLM / your own proxy) at ``http://localhost:8080/v1``. Whatever model your
+gateway serves is up to you.
 
 Design goals
 ------------
 * **Lazy clients** - the ``openai`` package is imported *inside* methods so this
   module imports cleanly with no dependencies, no network and no API keys.
-* **Multi-provider** - resolve ``PROVIDER_<NAME>_BASE_URL`` and
-  ``PROVIDER_<NAME>_API_KEY`` from env, falling back to known base URLs.
-* **Override-friendly** - ``MODEL_<ROLE>`` env vars override the defaults.
+* **Import-safe DB access** - settings are loaded from the DB lazily and
+  defensively, never at import time.
 
 Example::
 
@@ -39,8 +43,9 @@ Example::
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 # --- Roles ------------------------------------------------------------------
 ROLES: Tuple[str, ...] = (
@@ -53,7 +58,7 @@ ROLES: Tuple[str, ...] = (
     "vision",
 )
 
-# Fallbacks used only when the corresponding env var is unset.
+# Fallbacks used only when the corresponding config key is unset.
 _FALLBACK_PROVIDER = "local"
 _FALLBACK_MODEL = "gemini"
 _FALLBACK_LOCAL_BASE_URL = "http://localhost:8080/v1"
@@ -84,14 +89,82 @@ class RouterError(RuntimeError):
     """Raised when a provider or model reference cannot be resolved/used."""
 
 
+# --------------------------------------------------------------------------- #
+# Configuration resolution (runtime overrides > DB settings > environment)
+# --------------------------------------------------------------------------- #
+_RUNTIME_CONFIG: Dict[str, str] = {}
+_DB_SETTINGS_LOADED = False
+
+
+def set_runtime_config(mapping: Dict[str, Optional[str]]) -> None:
+    """Apply live config overrides (called by the Settings API on save).
+
+    Empty / ``None`` values are dropped so they fall through to DB/env.
+    """
+    global _DB_SETTINGS_LOADED
+    _DB_SETTINGS_LOADED = True  # an explicit save supersedes lazy DB loading
+    for key, value in mapping.items():
+        if value is None or value == "":
+            _RUNTIME_CONFIG.pop(key, None)
+        else:
+            _RUNTIME_CONFIG[key] = str(value)
+
+
+def get_runtime_config() -> Dict[str, str]:
+    """Return a copy of the current in-memory runtime overrides."""
+    return dict(_RUNTIME_CONFIG)
+
+
+def clear_runtime_config() -> None:
+    """Drop all runtime overrides (mainly for tests)."""
+    _RUNTIME_CONFIG.clear()
+
+
+def _maybe_load_db_settings() -> None:
+    """Load persisted settings from the DB into the runtime map once.
+
+    Guarded so the router stays import-safe and usable with no DB present.
+    Runs at most once per process; explicit saves via :func:`set_runtime_config`
+    take precedence and short-circuit this.
+    """
+    global _DB_SETTINGS_LOADED
+    if _DB_SETTINGS_LOADED:
+        return
+    _DB_SETTINGS_LOADED = True
+    try:
+        from sqlmodel import Session
+
+        from backend.db import get_all_settings, get_engine
+
+        with Session(get_engine()) as session:
+            stored = get_all_settings(session)
+        for key, value in (stored or {}).items():
+            if value not in (None, "") and key not in _RUNTIME_CONFIG:
+                _RUNTIME_CONFIG[key] = str(value)
+    except Exception:  # pragma: no cover - defensive; DB optional
+        pass
+
+
+def _cfg(key: str, default: Optional[str] = None) -> Optional[str]:
+    """Resolve a config key: runtime override > DB setting > env > default."""
+    _maybe_load_db_settings()
+    value = _RUNTIME_CONFIG.get(key)
+    if value not in (None, ""):
+        return value
+    env_value = os.environ.get(key)
+    if env_value not in (None, ""):
+        return env_value
+    return default
+
+
 def _default_provider() -> str:
     """The provider used when a model ref has no ``provider:`` prefix."""
-    return os.environ.get("DEFAULT_PROVIDER", _FALLBACK_PROVIDER).strip().lower()
+    return (_cfg("DEFAULT_PROVIDER", _FALLBACK_PROVIDER) or _FALLBACK_PROVIDER).strip().lower()
 
 
 def _default_model() -> str:
     """The model name used for any role without a ``MODEL_<ROLE>`` override."""
-    return os.environ.get("DEFAULT_MODEL", _FALLBACK_MODEL).strip()
+    return (_cfg("DEFAULT_MODEL", _FALLBACK_MODEL) or _FALLBACK_MODEL).strip()
 
 
 def _default_model_ref() -> str:
@@ -101,13 +174,7 @@ def _default_model_ref() -> str:
 
 @dataclass(frozen=True)
 class Provider:
-    """An OpenAI-compatible provider endpoint.
-
-    Attributes:
-        name: Lower-cased provider key (e.g. ``"local"``).
-        base_url: OpenAI-compatible base URL for the provider.
-        api_key: API key for the provider, if configured (may be ``None``).
-    """
+    """An OpenAI-compatible provider endpoint."""
 
     name: str
     base_url: str
@@ -117,10 +184,9 @@ class Provider:
 def _split(model_ref: str) -> Tuple[str, str]:
     """Split a ``"provider:model"`` reference into ``(provider, model)``.
 
-    If no provider prefix is present, ``DEFAULT_PROVIDER`` (env, defaulting to
-    ``"local"``) is used. Model names may themselves contain ``":"`` or ``"/"``
-    (e.g. ``"anthropic/claude-3.5-sonnet"``), so only the first colon is treated
-    as the provider separator.
+    If no provider prefix is present, ``DEFAULT_PROVIDER`` is used. Model names
+    may contain ``"/"`` (e.g. ``"anthropic/claude-3.5-sonnet"``), so only the
+    first colon is treated as the provider separator.
     """
     ref = (model_ref or "").strip()
     if not ref:
@@ -135,31 +201,32 @@ def _split(model_ref: str) -> Tuple[str, str]:
 
 
 def _resolve_provider(name: str) -> Provider:
-    """Resolve a :class:`Provider` from environment variables.
+    """Resolve a :class:`Provider` from configuration.
 
-    Reads ``PROVIDER_<NAME>_BASE_URL`` and ``PROVIDER_<NAME>_API_KEY``. When the
-    base URL is not set, falls back to :data:`_KNOWN_BASE_URLS`. The API key is
-    optional at import/resolve time and only required when a request is made.
+    Reads ``PROVIDER_<NAME>_BASE_URL`` and ``PROVIDER_<NAME>_API_KEY`` via
+    :func:`_cfg`. When the base URL is not set, falls back to
+    :data:`_KNOWN_BASE_URLS`. The API key is optional at resolve time and only
+    required when a request is made.
     """
     key = name.strip().lower()
     env_name = key.upper()
-    base_url = os.environ.get(f"PROVIDER_{env_name}_BASE_URL")
-    api_key = os.environ.get(f"PROVIDER_{env_name}_API_KEY")
+    base_url = _cfg(f"PROVIDER_{env_name}_BASE_URL")
+    api_key = _cfg(f"PROVIDER_{env_name}_API_KEY")
     if not base_url:
         base_url = _KNOWN_BASE_URLS.get(key)
     if not base_url:
         raise RouterError(
             f"No base URL for provider '{key}'. Set PROVIDER_{env_name}_BASE_URL."
         )
-    # Fallbacks: pull keys from canonical env vars when not set explicitly.
+    # Fallbacks: pull keys from canonical config vars when not set explicitly.
     if not api_key:
         if key == "local":
             # Local OpenAI-compatible servers usually ignore the key entirely.
             api_key = "sk-local"
         elif key == "openai":
-            api_key = os.environ.get("OPENAI_API_KEY")
+            api_key = _cfg("OPENAI_API_KEY")
         elif key == "gemini":
-            api_key = os.environ.get("GEMINI_API_KEY")
+            api_key = _cfg("GEMINI_API_KEY")
     return Provider(name=key, base_url=base_url, api_key=api_key)
 
 
@@ -196,11 +263,7 @@ class LLM:
         return self._model
 
     def _client(self):
-        """Build an OpenAI-compatible client lazily.
-
-        The ``openai`` import lives here so importing this module never
-        requires the package or network access.
-        """
+        """Build an OpenAI-compatible client lazily."""
         try:
             from openai import OpenAI  # type: ignore import-not-found
         except ImportError as exc:  # pragma: no cover - depends on env
@@ -247,16 +310,60 @@ class LLM:
 def for_role(role: str) -> LLM:
     """Build an :class:`LLM` for ``role``.
 
-    The model reference is taken from the ``MODEL_<ROLE>`` env var when set,
-    otherwise from :func:`_default_model_ref` (``DEFAULT_PROVIDER:DEFAULT_MODEL``).
-    Every role therefore points at your local gateway out of the box, and any
-    single role can be sent elsewhere with one env var.
+    The model reference is taken from the ``MODEL_<ROLE>`` config key when set,
+    otherwise from :func:`_default_model_ref`.
     """
     key = role.strip().lower()
-    override = os.environ.get(f"MODEL_{key.upper()}")
+    override = _cfg(f"MODEL_{key.upper()}")
     model_ref = override or _default_model_ref()
     temperature = _DEFAULT_TEMPERATURES.get(key, 0.7)
     return LLM(role=key, model_ref=model_ref, temperature=temperature)
+
+
+def test_role(role: str, model_ref: Optional[str] = None) -> Dict[str, Any]:
+    """Ping a role (or an explicit ``model_ref``) and report reachability.
+
+    Returns a JSON-friendly dict with ``ok``, resolved ``model_ref`` /
+    ``provider`` / ``model``, ``latency_ms`` and either a ``sample`` reply or an
+    ``error`` string. Never raises - failures are reported in the payload so
+    the Settings page can surface them.
+    """
+    key = (role or "").strip().lower() or "idea"
+    if model_ref:
+        temperature = _DEFAULT_TEMPERATURES.get(key, 0.7)
+        llm = LLM(role=key, model_ref=model_ref, temperature=temperature)
+    else:
+        llm = for_role(key)
+    started = time.time()
+    try:
+        text = llm.chat(
+            [
+                {
+                    "role": "system",
+                    "content": "You are a connectivity probe. Reply with a single short word.",
+                },
+                {"role": "user", "content": "Reply with the word: pong"},
+            ]
+        )
+        elapsed = int((time.time() - started) * 1000)
+        return {
+            "ok": True,
+            "role": key,
+            "model_ref": llm.model_ref,
+            "provider": llm.provider.name,
+            "model": llm.model,
+            "latency_ms": elapsed,
+            "sample": (text or "").strip()[:200],
+        }
+    except Exception as exc:
+        elapsed = int((time.time() - started) * 1000)
+        return {
+            "ok": False,
+            "role": key,
+            "model_ref": getattr(llm, "model_ref", model_ref),
+            "latency_ms": elapsed,
+            "error": str(exc),
+        }
 
 
 if __name__ == "__main__":  # pragma: no cover - manual smoke test
