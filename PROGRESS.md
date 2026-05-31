@@ -11,7 +11,7 @@ youtube-script-studio/
 │   ├── app.py                # FastAPI app, /health, монтаж роутеров
 │   ├── config.py             # глобальные настройки
 │   ├── llm/
-│   │   └── router.py         # OpenAI-compatible роутинг по ролям (дефолт — Gemini)
+│   │   └── router.py         # OpenAI-compatible роутинг по ролям (дефолт — локальный localhost)
 │   ├── db/
 │   │   ├── engine.py         # lazy SQLite engine (sqlite:///./data/app.db)
 │   │   ├── models.py         # Project, IdeaMessage, ResearchDoc, CompetitorVideo, Script, ScriptVersion
@@ -60,15 +60,15 @@ youtube-script-studio/
 | API-роутеры (SSE) | ✅ на GitHub |
 | Frontend (Next.js, ~29 файлов) | ✅ на GitHub |
 
-Всё деградирует «мягко» в офлайне: без API-ключей конвейер и анализ используют
-эвристики-заглушки, а не падают.
+Всё деградирует «мягко» в офлайне: без доступного эндпоинта конвейер и анализ
+используют эвристики-заглушки, а не падают.
 
 ## Как запустить
 
 ### Backend
 ```bash
 pip install -r requirements.txt
-cp .env.example .env        # достаточно одного GEMINI_API_KEY
+cp .env.example .env        # укажи PROVIDER_LOCAL_BASE_URL на свой localhost
 uvicorn backend.app:app --reload   # http://localhost:8000
 ```
 
@@ -80,26 +80,24 @@ cp .env.local.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm run dev                        # http://localhost:3000
 ```
 
-## Провайдеры моделей (OpenAI-compatible — в основе Gemini)
+## Провайдеры моделей (OpenAI-compatible, vendor-neutral)
 
-По умолчанию **все роли работают на Gemini** через его OpenAI-compatible эндпоинт.
-Нужен только `GEMINI_API_KEY`. OpenRouter / OpenAI / свой шлюз — **опционально**,
-подключаются по желанию.
+По умолчанию **все роли бьют в твой локальный OpenAI-compatible шлюз** (`localhost`).
+Что внутри него (Gemini или любая другая модель) — решаешь ты. Настройка:
 
-| Роль | Дефолт |
-| --- | --- |
-| idea | gemini:gemini-2.5-flash |
-| research | gemini:gemini-2.5-flash |
-| architect / writer / critic | gemini:gemini-2.5-pro |
-| linter | gemini:gemini-2.5-flash |
-| vision | gemini:gemini-2.5-flash |
+```bash
+DEFAULT_PROVIDER=local
+DEFAULT_MODEL=gemini
+PROVIDER_LOCAL_BASE_URL=http://localhost:8080/v1   # твой эндпоинт
+```
 
-Чтобы на каком-то этапе взять другую модель — добавь ключ провайдера и пропиши
-`MODEL_<ROLE>=<provider>:<model>` (напр. `MODEL_WRITER=openrouter:anthropic/claude-3.5-sonnet`
-или `MODEL_WRITER=mygateway:my-model`). Ничего больше менять не надо.
+OpenRouter / OpenAI / hosted Gemini / любой другой шлюз — **опционально**.
+Чтобы на каком-то этапе взять другую модель — одна строка:
+`MODEL_<ROLE>=<provider>:<model>` (напр. `MODEL_WRITER=local:my-strong-model`
+или `MODEL_RESEARCH=openrouter:perplexity/...`). Больше менять ничего не надо.
 
 ## Дальше
 
-- [ ] Вписать `GEMINI_API_KEY` в `.env` и прогнать первый сквозной проект.
+- [ ] Указать `PROVIDER_LOCAL_BASE_URL` на свой localhost и прогнать первый сквозной проект.
 - [ ] Подключить реальные Gemini-модели для анализа видео.
 - [ ] Развить ветка→PR workflow для будущих изменений.

@@ -26,12 +26,20 @@ All LLM access goes through `backend/llm/router.py`, a role-based
 (`idea`, `research`, `architect`, `writer`, `critic`, `linter`, `vision`)
 multi-provider router.
 
-**It is OpenAI-compatible first.** Out of the box, *every role* runs on **Gemini**
-through Google's OpenAI-compatible endpoint - set a single `GEMINI_API_KEY` and
-you're done. OpenRouter, OpenAI and any custom OpenAI-compatible gateway are
-fully supported but **optional**: enable them only if you want, by adding their
-key and pointing a role at them with a `MODEL_<ROLE>` override (or by changing
-`DEFAULT_PROVIDER`). See `.env.example`.
+**It is OpenAI-compatible first and vendor-neutral.** Out of the box, *every
+role* talks to **your own local OpenAI-compatible gateway** (LM Studio,
+llama.cpp, LiteLLM, text-generation-webui, or any custom proxy) on `localhost` -
+whatever model you serve there (Gemini or otherwise) is your choice. Set:
+
+```bash
+DEFAULT_PROVIDER=local
+DEFAULT_MODEL=gemini
+PROVIDER_LOCAL_BASE_URL=http://localhost:8080/v1   # point at your endpoint
+```
+
+OpenRouter, OpenAI, Google's hosted Gemini and any other gateway are fully
+supported but **optional**: enable one only if you want, by adding its key/base
+URL and pointing a role at it with a `MODEL_<ROLE>` override. See `.env.example`.
 
 ## Running
 

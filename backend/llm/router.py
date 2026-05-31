@@ -7,13 +7,19 @@ the user can point any role at any OpenAI-compatible gateway.
 
 Default setup
 -------------
-The app is OpenAI-compatible *first*. By default **every role runs on Gemini**
-through Google's OpenAI-compatible endpoint
-(``https://generativelanguage.googleapis.com/v1beta/openai/``), authenticated
-with ``GEMINI_API_KEY``. OpenRouter, OpenAI and any custom gateway are fully
-supported but **optional** - enable them only if you choose to, by setting
-their keys and pointing a role at them via a ``MODEL_<ROLE>`` override or by
-changing ``DEFAULT_PROVIDER``.
+The app is **OpenAI-compatible first and vendor-neutral**. By default every
+role talks to your *local* OpenAI-compatible gateway (LM Studio / llama.cpp /
+LiteLLM / text-generation-webui / your own proxy) at ``http://localhost:8080/v1``.
+Whatever model your gateway serves (Gemini or anything else) is up to you.
+
+Nothing is locked to any vendor:
+
+* ``DEFAULT_PROVIDER`` (default ``"local"``) and ``DEFAULT_MODEL`` (default
+  ``"gemini"``) set the fallback ``provider:model`` for every role.
+* ``PROVIDER_LOCAL_BASE_URL`` points the ``local`` provider at your endpoint.
+* OpenRouter, OpenAI, Google's hosted Gemini, or any custom gateway are all
+  **optional** - enable one only if you decide to, by setting its key/base URL
+  and pointing a role at it via a ``MODEL_<ROLE>`` override.
 
 Design goals
 ------------
@@ -21,7 +27,7 @@ Design goals
   module imports cleanly with no dependencies, no network and no API keys.
 * **Multi-provider** - resolve ``PROVIDER_<NAME>_BASE_URL`` and
   ``PROVIDER_<NAME>_API_KEY`` from env, falling back to known base URLs.
-* **Override-friendly** - ``MODEL_<ROLE>`` env vars override ``DEFAULT_MODELS``.
+* **Override-friendly** - ``MODEL_<ROLE>`` env vars override the defaults.
 
 Example::
 
@@ -34,7 +40,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, List, Tuple
+from typing import Dict, Iterator, Tuple
 
 # --- Roles ------------------------------------------------------------------
 ROLES: Tuple[str, ...] = (
@@ -47,26 +53,19 @@ ROLES: Tuple[str, ...] = (
     "vision",
 )
 
+# Fallbacks used only when the corresponding env var is unset.
+_FALLBACK_PROVIDER = "local"
+_FALLBACK_MODEL = "gemini"
+_FALLBACK_LOCAL_BASE_URL = "http://localhost:8080/v1"
+
 # Known OpenAI-compatible base URLs keyed by provider name.
-# 'gemini' is the default provider: Google's OpenAI-compatible Gemini endpoint.
-# 'openrouter' and 'openai' are optional, opt-in providers.
+# 'local' is the default: your own OpenAI-compatible gateway on localhost.
+# Everything else is optional/opt-in and only used if you reference it.
 _KNOWN_BASE_URLS: Dict[str, str] = {
-    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "local": _FALLBACK_LOCAL_BASE_URL,
     "openrouter": "https://openrouter.ai/api/v1",
     "openai": "https://api.openai.com/v1",
-}
-
-# Default "provider:model" reference per role. Overridable via MODEL_<ROLE> env.
-# Everything defaults to Gemini through its OpenAI-compatible endpoint. Swap any
-# single role to another provider (e.g. "openrouter:...") whenever you want.
-DEFAULT_MODELS: Dict[str, str] = {
-    "idea": "gemini:gemini-2.5-flash",
-    "research": "gemini:gemini-2.5-flash",
-    "architect": "gemini:gemini-2.5-pro",
-    "writer": "gemini:gemini-2.5-pro",
-    "critic": "gemini:gemini-2.5-pro",
-    "linter": "gemini:gemini-2.5-flash",
-    "vision": "gemini:gemini-2.5-flash",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
 }
 
 # Sensible per-role temperatures. Writers run hot, linters run cold.
@@ -85,12 +84,27 @@ class RouterError(RuntimeError):
     """Raised when a provider or model reference cannot be resolved/used."""
 
 
+def _default_provider() -> str:
+    """The provider used when a model ref has no ``provider:`` prefix."""
+    return os.environ.get("DEFAULT_PROVIDER", _FALLBACK_PROVIDER).strip().lower()
+
+
+def _default_model() -> str:
+    """The model name used for any role without a ``MODEL_<ROLE>`` override."""
+    return os.environ.get("DEFAULT_MODEL", _FALLBACK_MODEL).strip()
+
+
+def _default_model_ref() -> str:
+    """The full ``provider:model`` fallback for every role."""
+    return f"{_default_provider()}:{_default_model()}"
+
+
 @dataclass(frozen=True)
 class Provider:
     """An OpenAI-compatible provider endpoint.
 
     Attributes:
-        name: Lower-cased provider key (e.g. ``"gemini"``).
+        name: Lower-cased provider key (e.g. ``"local"``).
         base_url: OpenAI-compatible base URL for the provider.
         api_key: API key for the provider, if configured (may be ``None``).
     """
@@ -104,9 +118,9 @@ def _split(model_ref: str) -> Tuple[str, str]:
     """Split a ``"provider:model"`` reference into ``(provider, model)``.
 
     If no provider prefix is present, ``DEFAULT_PROVIDER`` (env, defaulting to
-    ``"gemini"``) is used. Model names may themselves contain ``":"`` or
-    ``"/"`` (e.g. ``"anthropic/claude-3.5-sonnet"``), so only the first colon
-    is treated as the provider separator.
+    ``"local"``) is used. Model names may themselves contain ``":"`` or ``"/"``
+    (e.g. ``"anthropic/claude-3.5-sonnet"``), so only the first colon is treated
+    as the provider separator.
     """
     ref = (model_ref or "").strip()
     if not ref:
@@ -117,8 +131,7 @@ def _split(model_ref: str) -> Tuple[str, str]:
         model = model.strip()
         if provider and model:
             return provider, model
-    default_provider = os.environ.get("DEFAULT_PROVIDER", "gemini").strip().lower()
-    return default_provider, ref
+    return _default_provider(), ref
 
 
 def _resolve_provider(name: str) -> Provider:
@@ -138,12 +151,15 @@ def _resolve_provider(name: str) -> Provider:
         raise RouterError(
             f"No base URL for provider '{key}'. Set PROVIDER_{env_name}_BASE_URL."
         )
-    # Common fallbacks: pull keys from canonical env vars when not set explicitly.
+    # Fallbacks: pull keys from canonical env vars when not set explicitly.
     if not api_key:
-        if key == "gemini":
-            api_key = os.environ.get("GEMINI_API_KEY")
+        if key == "local":
+            # Local OpenAI-compatible servers usually ignore the key entirely.
+            api_key = "sk-local"
         elif key == "openai":
             api_key = os.environ.get("OPENAI_API_KEY")
+        elif key == "gemini":
+            api_key = os.environ.get("GEMINI_API_KEY")
     return Provider(name=key, base_url=base_url, api_key=api_key)
 
 
@@ -200,7 +216,7 @@ class LLM:
             )
         return OpenAI(base_url=provider.base_url, api_key=provider.api_key)
 
-    def chat(self, messages: List[Dict[str, object]]) -> str:
+    def chat(self, messages: list[Dict[str, object]]) -> str:
         """Send ``messages`` and return the assistant's full text response."""
         client = self._client()
         response = client.chat.completions.create(
@@ -210,7 +226,7 @@ class LLM:
         )
         return response.choices[0].message.content or ""
 
-    def stream(self, messages: List[Dict[str, object]]) -> Iterator[str]:
+    def stream(self, messages: list[Dict[str, object]]) -> Iterator[str]:
         """Send ``messages`` and yield response text deltas as they arrive."""
         client = self._client()
         stream = client.chat.completions.create(
@@ -232,16 +248,13 @@ def for_role(role: str) -> LLM:
     """Build an :class:`LLM` for ``role``.
 
     The model reference is taken from the ``MODEL_<ROLE>`` env var when set,
-    otherwise from :data:`DEFAULT_MODELS`. Unknown roles are allowed as long as
-    a ``MODEL_<ROLE>`` override is provided.
+    otherwise from :func:`_default_model_ref` (``DEFAULT_PROVIDER:DEFAULT_MODEL``).
+    Every role therefore points at your local gateway out of the box, and any
+    single role can be sent elsewhere with one env var.
     """
     key = role.strip().lower()
     override = os.environ.get(f"MODEL_{key.upper()}")
-    model_ref = override or DEFAULT_MODELS.get(key)
-    if not model_ref:
-        raise RouterError(
-            f"Unknown role '{key}' and no MODEL_{key.upper()} override set."
-        )
+    model_ref = override or _default_model_ref()
     temperature = _DEFAULT_TEMPERATURES.get(key, 0.7)
     return LLM(role=key, model_ref=model_ref, temperature=temperature)
 
