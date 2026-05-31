@@ -213,6 +213,27 @@ class ResearchResponse(BaseModel):
     result: Dict[str, Any]
 
 
+class ResearchSourceOut(BaseModel):
+    """A single research source (a URL with an optional title)."""
+
+    url: str
+    title: Optional[str] = None
+
+
+class ResearchResultOut(BaseModel):
+    """Structured research result rendered by the Research stage."""
+
+    id: int
+    project_id: int
+    query: str
+    provider: Optional[str] = None
+    summary: str = ""
+    key_facts: List[str] = Field(default_factory=list)
+    angles: List[str] = Field(default_factory=list)
+    sources: List[ResearchSourceOut] = Field(default_factory=list)
+    created_at: datetime
+
+
 # --------------------------------------------------------------------------- #
 # Competitor analysis
 # --------------------------------------------------------------------------- #
@@ -242,6 +263,24 @@ class AnalyzeResponse(BaseModel):
 
     niche_profile: Dict[str, Any]
     videos: List[CompetitorVideoOut]
+
+
+class NicheProfileOut(BaseModel):
+    """The synthesized competitor / niche DNA (all list fields default empty)."""
+
+    hooks_that_work: List[str] = Field(default_factory=list)
+    pacing: List[str] = Field(default_factory=list)
+    recurring_beats: List[str] = Field(default_factory=list)
+    visual_patterns: List[str] = Field(default_factory=list)
+    audience_promises: List[str] = Field(default_factory=list)
+    gaps_to_exploit: List[str] = Field(default_factory=list)
+
+
+class NicheAnalyzeOut(BaseModel):
+    """Competitor stage payload: the niche profile + the analyzed videos."""
+
+    niche_profile: Optional[NicheProfileOut] = None
+    videos: List[CompetitorVideoOut] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -326,6 +365,25 @@ class ScriptVersionsResponse(BaseModel):
     scorecard: Optional[Dict[str, Any]] = None
 
 
+class ScriptSaveRequest(BaseModel):
+    """Payload to save an edited script as a new final version."""
+
+    content: str = ""
+
+
+class ScriptWithVersionsOut(ORMModel):
+    """A script plus all of its stage versions and the latest scorecard."""
+
+    id: int
+    project_id: int
+    title: str
+    status: ScriptStatus
+    versions: List[ScriptVersionOut] = Field(default_factory=list)
+    scorecard: Optional[Dict[str, Any]] = None
+    created_at: datetime
+    updated_at: datetime
+
+
 __all__ = [
     "ProjectIn",
     "ProjectUpdate",
@@ -344,9 +402,13 @@ __all__ = [
     "ResearchRequest",
     "ResearchDocOut",
     "ResearchResponse",
+    "ResearchSourceOut",
+    "ResearchResultOut",
     "AnalyzeRequest",
     "CompetitorVideoOut",
     "AnalyzeResponse",
+    "NicheProfileOut",
+    "NicheAnalyzeOut",
     "CompetitorTitlesRequest",
     "CompetitorTitleItem",
     "CompetitorChannelOut",
@@ -355,4 +417,6 @@ __all__ = [
     "ScriptOut",
     "ScriptVersionOut",
     "ScriptVersionsResponse",
+    "ScriptSaveRequest",
+    "ScriptWithVersionsOut",
 ]

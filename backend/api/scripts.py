@@ -1,7 +1,10 @@
 """Script generation routes.
 
-* ``POST /projects/{id}/script`` runs the :class:`ScriptPipeline`, streaming a
-  Server-Sent Event per stage and persisting a ``ScriptVersion`` for each one.
+* ``POST /projects/{id}/script`` (and its ``/script/run`` alias) run the
+  :class:`ScriptPipeline`, streaming a Server-Sent Event per stage and
+  persisting a ``ScriptVersion`` for each one.
+* ``GET /projects/{id}/script`` returns the latest script + all its versions.
+* ``PATCH /projects/{id}/script`` saves an edited draft as a new final version.
 * ``GET /projects/{id}/scripts`` lists the project's scripts.
 * ``GET /scripts/{id}/versions`` returns every version plus the latest scorecard.
 
@@ -26,6 +29,7 @@ from sqlmodel import Session, select
 
 from backend.db import (
     ProjectStatus,
+    ScriptStage,
     ScriptStatus,
     add_script_version,
     create_script,
@@ -40,8 +44,10 @@ from ._sse import sse_event
 from .schemas import (
     ScriptOut,
     ScriptRequest,
+    ScriptSaveRequest,
     ScriptVersionOut,
     ScriptVersionsResponse,
+    ScriptWithVersionsOut,
 )
 
 logger = logging.getLogger("yss.api.scripts")
@@ -149,10 +155,17 @@ def _latest_research(session: Session, project_id: int) -> Optional[Dict[str, An
         return None
     if doc is None:
         return None
-    sources = loads_json(doc.sources_json) or []
+    payload = loads_json(doc.sources_json)
+    sources: List[Any] = []
+    summary = getattr(doc, "content", "") or ""
+    if isinstance(payload, dict):
+        sources = payload.get("sources", []) or []
+        summary = payload.get("summary", summary) or summary
+    elif isinstance(payload, list):
+        sources = payload
     return {
         "brief": getattr(doc, "query", "") or "",
-        "summary": getattr(doc, "content", "") or "",
+        "summary": summary,
         "sources": sources if isinstance(sources, list) else [],
     }
 
@@ -176,6 +189,48 @@ def _latest_niche(session: Session, project_id: int) -> Optional[Dict[str, Any]]
         if data:
             return data
     return None
+
+
+def _script_with_versions(session: Session, script: Any) -> ScriptWithVersionsOut:
+    """Assemble a script + all its stage versions + the latest scorecard."""
+    versions: List[ScriptVersionOut] = []
+    latest_card: Optional[Dict[str, Any]] = None
+    for version in list_script_versions(session, script.id):
+        card = loads_json(getattr(version, "scorecard_json", None))
+        if card:
+            latest_card = card
+        versions.append(
+            ScriptVersionOut(
+                id=version.id,
+                script_id=version.script_id,
+                stage=version.stage,
+                content=version.content,
+                scorecard=card,
+                created_at=version.created_at,
+            )
+        )
+    return ScriptWithVersionsOut(
+        id=script.id,
+        project_id=script.project_id,
+        title=script.title,
+        status=script.status,
+        versions=versions,
+        scorecard=latest_card,
+        created_at=script.created_at,
+        updated_at=script.updated_at,
+    )
+
+
+def _latest_script(session: Session, project_id: int) -> Optional[Any]:
+    """Return the most recent script row for a project, or None."""
+    from backend.db import Script
+
+    stmt = (
+        select(Script)
+        .where(Script.project_id == project_id)
+        .order_by(Script.created_at.desc(), Script.id.desc())
+    )
+    return session.exec(stmt).first()
 
 
 def _script_event_stream(project_id: int, req: ScriptRequest) -> Iterator[str]:
@@ -258,6 +313,64 @@ def create_project_script(
         _script_event_stream(project_id, body),
         media_type="text/event-stream",
     )
+
+
+@router.post("/projects/{project_id}/script/run")
+def run_project_script(
+    project_id: int,
+    body: ScriptRequest,
+    session: Session = Depends(get_session),
+) -> StreamingResponse:
+    """Alias of the script pipeline stream (matches the frontend route)."""
+    if get_project(session, project_id) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return StreamingResponse(
+        _script_event_stream(project_id, body),
+        media_type="text/event-stream",
+    )
+
+
+@router.get("/projects/{project_id}/script", response_model=ScriptWithVersionsOut)
+def get_latest_project_script(
+    project_id: int,
+    session: Session = Depends(get_session),
+) -> ScriptWithVersionsOut:
+    """Return the latest script for a project plus all its versions (404 if none)."""
+    if get_project(session, project_id) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    script = _latest_script(session, project_id)
+    if script is None:
+        raise HTTPException(status_code=404, detail="No script yet")
+    return _script_with_versions(session, script)
+
+
+@router.patch("/projects/{project_id}/script", response_model=ScriptWithVersionsOut)
+def save_project_script(
+    project_id: int,
+    body: ScriptSaveRequest,
+    session: Session = Depends(get_session),
+) -> ScriptWithVersionsOut:
+    """Save an edited draft as a new final version of the latest script."""
+    project = get_project(session, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    script = _latest_script(session, project_id)
+    if script is None:
+        script = create_script(
+            session, project_id=project_id, title=f"Script for {project.title}"
+        )
+    add_script_version(
+        session,
+        script_id=script.id,
+        stage=ScriptStage.final,
+        content=body.content,
+        scorecard=None,
+    )
+    script.status = ScriptStatus.final
+    session.add(script)
+    session.commit()
+    session.refresh(script)
+    return _script_with_versions(session, script)
 
 
 @router.get("/projects/{project_id}/scripts", response_model=List[ScriptOut])
