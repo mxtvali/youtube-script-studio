@@ -146,7 +146,15 @@ export default function ProjectWorkspacePage() {
 
           {validId && (
             <div className="animate-fade-in">
-              {active === "idea" && <ChatPanel projectId={projectId} />}
+              {active === "idea" && (
+                <ChatPanel
+                  projectId={projectId}
+                  onFinalized={() => {
+                    setActive("research");
+                    void load();
+                  }}
+                />
+              )}
               {active === "research" && (
                 <ResearchView
                   projectId={projectId}

@@ -1,14 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Clock, Loader2, Sparkles, Target } from "lucide-react";
+import { Clock, Loader2, Radio, Sparkles, Target } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
-import type { CompetitorVideo, NicheMoment, NicheProfile } from "@/lib/types";
+import type {
+  CompetitorChannelResult,
+  CompetitorTitlesResponse,
+  CompetitorVideo,
+  NicheMoment,
+  NicheProfile,
+} from "@/lib/types";
 
 interface NicheViewProps {
   projectId: number;
@@ -20,6 +27,12 @@ export function NicheView({ projectId }: NicheViewProps) {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [handles, setHandles] = useState("");
+  const [limit, setLimit] = useState(15);
+  const [fetchingTitles, setFetchingTitles] = useState(false);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [channels, setChannels] = useState<CompetitorChannelResult[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -68,47 +81,162 @@ export function NicheView({ projectId }: NicheViewProps) {
     }
   }, [urls, projectId, running]);
 
+  const fetchTitles = useCallback(async () => {
+    const list = handles
+      .split(/[\s,]+/)
+      .map((h) => h.trim())
+      .filter(Boolean);
+    if (list.length === 0 || fetchingTitles) return;
+    setFetchingTitles(true);
+    setTitleError(null);
+    try {
+      const res = await api.post<CompetitorTitlesResponse>(
+        `/projects/${projectId}/competitors/titles`,
+        { handles: list, limit, save_to_dna: true },
+      );
+      setChannels(res?.channels ?? []);
+    } catch (err) {
+      setTitleError(
+        err instanceof Error ? err.message : "Failed to fetch titles.",
+      );
+    } finally {
+      setFetchingTitles(false);
+    }
+  }, [handles, limit, projectId, fetchingTitles]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Target className="h-5 w-5 text-clay" />
-            Competitor videos
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Textarea
-            value={urls}
-            onChange={(e) => setUrls(e.target.value)}
-            rows={5}
-            placeholder="Paste YouTube URLs, one per line…"
-            className="resize-none"
-          />
-          <p className="text-xs text-ink-muted">
-            Two-pass multimodal analysis maps the whole video, then deep-dives
-            the hottest moments.
-          </p>
-          <Button
-            onClick={() => void run()}
-            disabled={!urls.trim() || running}
-            className="w-full"
-          >
-            {running ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Analyzing…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                Analyze niche
-              </>
+      <div className="space-y-6">
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Target className="h-5 w-5 text-clay" />
+              Competitor videos
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Textarea
+              value={urls}
+              onChange={(e) => setUrls(e.target.value)}
+              rows={5}
+              placeholder="Paste YouTube URLs, one per line\u2026"
+              className="resize-none"
+            />
+            <p className="text-xs text-ink-muted">
+              Two-pass multimodal analysis maps the whole video, then
+              deep-dives the hottest moments.
+            </p>
+            <Button
+              onClick={() => void run()}
+              disabled={!urls.trim() || running}
+              className="w-full"
+            >
+              {running ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Analyzing\u2026
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Analyze niche
+                </>
+              )}
+            </Button>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+          </CardContent>
+        </Card>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Radio className="h-5 w-5 text-clay" />
+              Competitor titles
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Textarea
+              value={handles}
+              onChange={(e) => setHandles(e.target.value)}
+              rows={3}
+              placeholder="@handle or channel URLs, one per line\u2026"
+              className="resize-none"
+            />
+            <label className="flex items-center justify-between gap-3 text-sm text-ink-muted">
+              <span>Titles per channel</span>
+              <Input
+                type="number"
+                min={1}
+                max={60}
+                value={limit}
+                onChange={(e) =>
+                  setLimit(
+                    Math.max(1, Math.min(60, Number(e.target.value) || 15)),
+                  )
+                }
+                className="w-20"
+              />
+            </label>
+            <p className="text-xs text-ink-muted">
+              Pulls recent titles via yt-dlp and merges them into the project
+              DNA. Requires yt-dlp in the backend env.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={() => void fetchTitles()}
+              disabled={!handles.trim() || fetchingTitles}
+              className="w-full"
+            >
+              {fetchingTitles ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Fetching\u2026
+                </>
+              ) : (
+                <>
+                  <Radio className="h-4 w-4" />
+                  Parse titles
+                </>
+              )}
+            </Button>
+            {titleError && (
+              <p className="text-sm text-destructive">{titleError}</p>
             )}
-          </Button>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </CardContent>
-      </Card>
+            {channels.map((channel) => (
+              <div
+                key={channel.handle}
+                className="space-y-1.5 rounded-xl border border-border bg-cream px-3 py-2"
+              >
+                <p className="text-sm font-medium text-ink">{channel.handle}</p>
+                {channel.error ? (
+                  <p className="text-xs text-destructive">{channel.error}</p>
+                ) : channel.titles.length === 0 ? (
+                  <p className="text-xs text-ink-muted">No titles found.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {channel.titles.map((title, i) => (
+                      <li key={i} className="text-xs leading-relaxed text-ink">
+                        {title.url ? (
+                          <a
+                            href={title.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="hover:text-clay hover:underline"
+                          >
+                            {title.title}
+                          </a>
+                        ) : (
+                          title.title
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="space-y-6">
         {loading ? (
@@ -211,7 +339,7 @@ function ListSection({
         {items.map((item, i) => (
           <li key={i} className="flex gap-3 text-ink">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-clay-soft text-xs font-semibold text-clay">
-              {ordered ? i + 1 : "•"}
+              {ordered ? i + 1 : "\u2022"}
             </span>
             <span className="leading-relaxed">{item}</span>
           </li>

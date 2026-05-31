@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Lightbulb,
   Search,
+  Settings,
   Target,
   PenLine,
   FolderOpen,
@@ -25,6 +26,7 @@ interface NavItem {
 
 const PROJECT_NAV: NavItem[] = [
   { label: "Projects", href: "/", icon: FolderOpen },
+  { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 const PIPELINE_NAV: NavItem[] = [
@@ -72,8 +74,8 @@ function NavLink({ item }: { item: NavItem }) {
 }
 
 /**
- * Left navigation rail. Lists the Projects entry plus the four pipeline steps
- * (Idea → Research → Niche → Script) with warm, generously spaced styling.
+ * Left navigation rail. Lists the Projects + Settings entries plus the four
+ * pipeline steps (Idea \u2192 Research \u2192 Niche \u2192 Script).
  */
 export function Sidebar() {
   return (
