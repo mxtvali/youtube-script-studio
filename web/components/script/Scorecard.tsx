@@ -22,7 +22,49 @@ function toneFor(ratio: number): { bar: string; text: string } {
   return { bar: "bg-destructive", text: "text-destructive" };
 }
 
+function toNumber(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Normalize whatever the model returned into a render-safe scorecard. Models
+ * other than Gemini (e.g. DeepSeek via OpenRouter) don't always honor the
+ * strict JSON schema, so axes/flagged_lines/total/max may be missing or the
+ * wrong type. We coerce defensively rather than trust the shape.
+ */
+function normalizeAxis(raw: unknown): ScorecardAxis | null {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw as Record<string, unknown>;
+  const name =
+    typeof a.name === "string" && a.name.trim() ? a.name : "Axis";
+  return {
+    name,
+    score: toNumber(a.score),
+    max: toNumber(a.max) || 10,
+    notes: typeof a.notes === "string" ? a.notes : undefined,
+  };
+}
+
 export function Scorecard({ scorecard, className }: ScorecardProps) {
+  const axes: ScorecardAxis[] = Array.isArray(scorecard?.axes)
+    ? (scorecard!.axes
+        .map(normalizeAxis)
+        .filter(Boolean) as ScorecardAxis[])
+    : [];
+  const flaggedLines: string[] = Array.isArray(scorecard?.flagged_lines)
+    ? scorecard!.flagged_lines!.filter(
+        (l): l is string => typeof l === "string" && l.trim().length > 0,
+      )
+    : [];
+  const total = toNumber(scorecard?.total);
+  const max =
+    toNumber(scorecard?.max) ||
+    axes.reduce((sum, axis) => sum + (axis.max || 0), 0);
+  const verdict =
+    typeof scorecard?.verdict === "string" ? scorecard.verdict : null;
+  const hasDetail = axes.length > 0 || flaggedLines.length > 0 || total > 0;
+
   return (
     <Card className={cn(className)}>
       <CardHeader>
@@ -37,27 +79,37 @@ export function Scorecard({ scorecard, className }: ScorecardProps) {
             Run the pipeline to score the script for hook strength, loops,
             pacing, and slop.
           </p>
+        ) : !hasDetail && !verdict ? (
+          <p className="text-sm text-ink-muted">
+            The critic didn&apos;t return a structured score this run. Re-run
+            the pipeline, or try a model that follows the JSON format more
+            closely for the critic role.
+          </p>
         ) : (
           <div className="space-y-6">
-            <OverallRing total={scorecard.total} max={scorecard.max} />
-            {scorecard.verdict && (
+            {(total > 0 || max > 0) && (
+              <OverallRing total={total} max={max} />
+            )}
+            {verdict && (
               <p className="rounded-xl bg-surface-muted px-3 py-2 text-sm leading-relaxed text-ink">
-                {scorecard.verdict}
+                {verdict}
               </p>
             )}
-            <div className="space-y-4">
-              {scorecard.axes.map((axis) => (
-                <AxisBar key={axis.name} axis={axis} />
-              ))}
-            </div>
-            {scorecard.flagged_lines && scorecard.flagged_lines.length > 0 && (
+            {axes.length > 0 && (
+              <div className="space-y-4">
+                {axes.map((axis, i) => (
+                  <AxisBar key={`${axis.name}-${i}`} axis={axis} />
+                ))}
+              </div>
+            )}
+            {flaggedLines.length > 0 && (
               <div className="space-y-2">
                 <h4 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                   <AlertTriangle className="h-4 w-4 text-destructive" />
                   Flagged lines
                 </h4>
                 <ul className="space-y-1.5">
-                  {scorecard.flagged_lines.map((line, i) => (
+                  {flaggedLines.map((line, i) => (
                     <li
                       key={i}
                       className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs leading-relaxed text-ink"
@@ -117,7 +169,7 @@ function OverallRing({ total, max }: { total: number; max: number }) {
       <div>
         <p className="font-serif text-base text-ink">Overall</p>
         <p className={cn("text-sm font-medium", tone.text)}>
-          {pct}% — out of {max}
+          {pct}% \u2014 out of {max}
         </p>
       </div>
     </div>
