@@ -1,28 +1,101 @@
-# PROGRESS — YouTube Script Studio
+# YouTube Script Studio — Progress
 
-## Где мы сейчас
-Монорепо: `backend/` (Python + FastAPI) + `web/` (Next.js, ещё не залит).
-Local-first, один пользователь. Все LLM-вызовы — через `backend/llm/router.py` (OpenAI-compatible, мульти-провайдер).
+> Локальный, self-hosted инструмент: сырая идея → исследование → нишевый анализ
+> конкурентов → готовый YouTube-сценарий, где **каждая строчка имеет вес**.
 
-## Сделано
-- **Phase 0 (фундамент, частично):**
-  - `backend/llm/router.py` — мульти-провайдерный OpenAI-совместимый роутер. Роль → `provider:model`, провайдеры резолвятся из env (OpenRouter, OpenAI, любой кастомный OpenAI-совместимый шлюз). Методы `chat()` / `stream()`.
-  - `backend/config.py` + `.env.example` — настройки, ключи только через env.
-  - `backend/app.py` — FastAPI-скелет с `/health`.
-  - **База знаний сценариста** (дистилляция суб-агентами из 4 топовых RP-пресетов, RP/NSFW-мусор отброшен):
-    - `backend/scriptwriter/prose_craft.md` — анти-слоп библия (правило камеры, show-don't-tell, ритм, стилевые регистры, retention-движок, инверсии для YouTube).
-    - `backend/scriptwriter/banned_lexicon.md` — банлисты слов и синтаксиса (EN + русские аналоги).
-    - `backend/scriptwriter/script_rubric.md` — пайплайн Архитектор→Сценарист→Линтер→Критик, CoT-чек-лист, совет критиков, скоркарта качества.
-- Анализ видео (Gemini 2-pass) — прототип в корне репо (`pass1_map.py`, `config.py`, `main.py`), ждёт переезда в `backend/analysis/`.
+## Архитектура
 
-## Дальше (Phase 0 — добить)
-1. Перенести анализ в `backend/analysis/` (config/pass1/pass2_zoom), почистить корень.
-2. `backend/db/` — SQLite + SQLModel: модели project / idea / research / script.
-3. `web/` — Next.js + Tailwind + shadcn/ui, дизайн-токены в стиле Anthropic (тёплый кремовый фон, clay/coral акцент + amber для «ценных» хайлайтов).
-4. Подключить `requirements.txt`: добавить `fastapi`, `uvicorn`, `openai`, `python-dotenv`, `pydantic`, `sqlmodel`.
+```
+youtube-script-studio/
+├── backend/                  # FastAPI + SQLModel (Python)
+│   ├── app.py                # FastAPI app, /health, монтаж роутеров
+│   ├── config.py             # глобальные настройки
+│   ├── llm/
+│   │   └── router.py         # OpenAI-compatible / OpenRouter роутинг по ролям
+│   ├── db/
+│   │   ├── engine.py         # lazy SQLite engine (sqlite:///./data/app.db)
+│   │   ├── models.py         # Project, IdeaMessage, ResearchDoc, CompetitorVideo, Script, ScriptVersion
+│   │   └── repository.py     # helper-функции доступа к данным
+│   ├── analysis/             # двухпроходный multimodal-анализ видео (Gemini)
+│   │   ├── pass1_map.py       # PASS 1: карта всего видео под бюджет токенов + горячие моменты
+│   │   ├── pass2_zoom.py      # PASS 2: глубокий разбор горячих моментов на высоком FPS
+│   │   ├── keyframes.py       # извлечение кадров (ffmpeg/ffprobe)
+│   │   ├── gemini_client.py   # клиент Gemini (native multimodality по ссылке)
+│   │   └── niche_profile.py   # дистилляция в переносимый «нишевый профиль»
+│   ├── research/             # гибкое исследование (Gemini + Perplexity)
+│   │   ├── engine.py          # ResearchEngine.run(brief, depth=quick/full/deep)
+│   │   ├── perplexity.py      # PerplexityClient (sonar-pro)
+│   │   └── gemini_research.py # GeminiResearcher
+│   ├── scriptwriter/         # конвейер написания сценария
+│   │   ├── scriptwriter.py    # Architect → Writer → Linter → Critic → Final
+│   │   ├── anti_slop.py       # детектор «ИИ-слопа» (scan → List[Issue])
+│   │   ├── value_graph.py     # «вес» каждой строки (analyze → ValueReport)
+│   │   ├── scorecard.py       # итоговый скоркард 0–100
+│   │   ├── prose_craft.md     # выжимка ремесла прозы (из топовых пресетов)
+│   │   ├── banned_lexicon.md  # запрещённая лексика / клише
+│   │   └── script_rubric.md   # рубрика оценки
+│   └── api/                  # FastAPI-роутеры (SSE-стриминг)
+│       ├── projects.py        # CRUD проектов
+│       ├── ideas.py           # чат-идея (SSE)
+│       ├── research.py        # запуск исследования
+│       ├── analysis.py        # нишевый анализ конкурентов
+│       └── scripts.py         # запуск конвейера (SSE по стадиям)
+├── web/                      # Next.js 14 (App Router) + Tailwind, тёплая Anthropic-тема
+│   ├── app/                  # layout, дашборд, рабочая область проекта
+│   ├── components/           # AppShell, Sidebar, idea/research/niche/script вью + UI-примитивы
+│   └── lib/                  # api.ts (fetch + SSE), types.ts, utils.ts
+├── requirements.txt
+├── README.md
+└── .env.example
+```
 
-## Phase 1+
-Идея-чат (SSE) → ресёрч-движок (Gemini + Perplexity) → нишевание (pass1/pass2 + ffmpeg-кадры) → сценарист (по rubric) → полировка.
+## Статус
 
-## Ритуал сессии
-В конце каждой build-сессии обновлять этот файл и коммитить.
+| Слой | Состояние |
+| --- | --- |
+| Backend core (app/config/llm/db) | ✅ на GitHub |
+| Analysis (двухпроходный Gemini) | ✅ на GitHub |
+| Research (Gemini + Perplexity) | ✅ на GitHub |
+| Scriptwriter (4-стадийный конвейер) | ✅ на GitHub |
+| API-роутеры (SSE) | ✅ на GitHub |
+| Frontend (Next.js, ~29 файлов) | ✅ на GitHub |
+
+Всё деградирует «мягко» в офлайне: без API-ключей конвейер и анализ используют
+эвристики-заглушки, а не падают.
+
+## Как запустить
+
+### Backend
+```bash
+pip install -r requirements.txt
+cp .env.example .env        # вписать ключи провайдеров
+uvicorn backend.app:app --reload   # http://localhost:8000
+```
+
+### Frontend
+```bash
+cd web
+npm install
+cp .env.local.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
+npm run dev                        # http://localhost:3000
+```
+
+## Провайдеры моделей (OpenAI-compatible / OpenRouter)
+
+Роли задаются через env (`MODEL_<ROLE>`, `PROVIDER_<NAME>_BASE_URL`, `PROVIDER_<NAME>_API_KEY`):
+
+| Роль | Дефолт |
+| --- | --- |
+| idea | openrouter:openai/gpt-4o-mini |
+| research | openrouter:perplexity/llama-3.1-sonar-large-128k-online |
+| architect / writer / critic | openrouter:anthropic/claude-3.5-sonnet |
+| linter | openrouter:openai/gpt-4o-mini |
+| vision | openrouter:google/gemini-2.0-flash-001 |
+
+Любой OpenAI-compatible эндпоинт (свои модели) подключается как отдельный провайдер.
+
+## Дальше
+
+- [ ] Вписать ключи провайдеров в `.env` и прогнать первый сквозной проект.
+- [ ] Подключить реальные Gemini-модели для анализа видео.
+- [ ] Развить ветка→PR workflow для будущих изменений.
