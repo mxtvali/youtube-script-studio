@@ -20,10 +20,18 @@ feature - every line must "have weight" and earn the viewer's attention.
 - **Frontend:** Next.js (App Router) + TypeScript + Tailwind + shadcn/ui with a
   warm, Anthropic-style design.
 
+## LLM providers
+
 All LLM access goes through `backend/llm/router.py`, a role-based
 (`idea`, `research`, `architect`, `writer`, `critic`, `linter`, `vision`)
-multi-provider router. Configure providers and per-role models via `.env`
-(see `.env.example`).
+multi-provider router.
+
+**It is OpenAI-compatible first.** Out of the box, *every role* runs on **Gemini**
+through Google's OpenAI-compatible endpoint - set a single `GEMINI_API_KEY` and
+you're done. OpenRouter, OpenAI and any custom OpenAI-compatible gateway are
+fully supported but **optional**: enable them only if you want, by adding their
+key and pointing a role at them with a `MODEL_<ROLE>` override (or by changing
+`DEFAULT_PROVIDER`). See `.env.example`.
 
 ## Running
 

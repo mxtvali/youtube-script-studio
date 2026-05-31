@@ -11,7 +11,7 @@ youtube-script-studio/
 │   ├── app.py                # FastAPI app, /health, монтаж роутеров
 │   ├── config.py             # глобальные настройки
 │   ├── llm/
-│   │   └── router.py         # OpenAI-compatible / OpenRouter роутинг по ролям
+│   │   └── router.py         # OpenAI-compatible роутинг по ролям (дефолт — Gemini)
 │   ├── db/
 │   │   ├── engine.py         # lazy SQLite engine (sqlite:///./data/app.db)
 │   │   ├── models.py         # Project, IdeaMessage, ResearchDoc, CompetitorVideo, Script, ScriptVersion
@@ -68,7 +68,7 @@ youtube-script-studio/
 ### Backend
 ```bash
 pip install -r requirements.txt
-cp .env.example .env        # вписать ключи провайдеров
+cp .env.example .env        # достаточно одного GEMINI_API_KEY
 uvicorn backend.app:app --reload   # http://localhost:8000
 ```
 
@@ -80,22 +80,26 @@ cp .env.local.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm run dev                        # http://localhost:3000
 ```
 
-## Провайдеры моделей (OpenAI-compatible / OpenRouter)
+## Провайдеры моделей (OpenAI-compatible — в основе Gemini)
 
-Роли задаются через env (`MODEL_<ROLE>`, `PROVIDER_<NAME>_BASE_URL`, `PROVIDER_<NAME>_API_KEY`):
+По умолчанию **все роли работают на Gemini** через его OpenAI-compatible эндпоинт.
+Нужен только `GEMINI_API_KEY`. OpenRouter / OpenAI / свой шлюз — **опционально**,
+подключаются по желанию.
 
 | Роль | Дефолт |
 | --- | --- |
-| idea | openrouter:openai/gpt-4o-mini |
-| research | openrouter:perplexity/llama-3.1-sonar-large-128k-online |
-| architect / writer / critic | openrouter:anthropic/claude-3.5-sonnet |
-| linter | openrouter:openai/gpt-4o-mini |
-| vision | openrouter:google/gemini-2.0-flash-001 |
+| idea | gemini:gemini-2.5-flash |
+| research | gemini:gemini-2.5-flash |
+| architect / writer / critic | gemini:gemini-2.5-pro |
+| linter | gemini:gemini-2.5-flash |
+| vision | gemini:gemini-2.5-flash |
 
-Любой OpenAI-compatible эндпоинт (свои модели) подключается как отдельный провайдер.
+Чтобы на каком-то этапе взять другую модель — добавь ключ провайдера и пропиши
+`MODEL_<ROLE>=<provider>:<model>` (напр. `MODEL_WRITER=openrouter:anthropic/claude-3.5-sonnet`
+или `MODEL_WRITER=mygateway:my-model`). Ничего больше менять не надо.
 
 ## Дальше
 
-- [ ] Вписать ключи провайдеров в `.env` и прогнать первый сквозной проект.
+- [ ] Вписать `GEMINI_API_KEY` в `.env` и прогнать первый сквозной проект.
 - [ ] Подключить реальные Gemini-модели для анализа видео.
 - [ ] Развить ветка→PR workflow для будущих изменений.

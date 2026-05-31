@@ -5,6 +5,16 @@ role (idea, research, architect, writer, critic, linter, vision) maps to a
 ``"provider:model"`` reference. Providers are resolved from the environment so
 the user can point any role at any OpenAI-compatible gateway.
 
+Default setup
+-------------
+The app is OpenAI-compatible *first*. By default **every role runs on Gemini**
+through Google's OpenAI-compatible endpoint
+(``https://generativelanguage.googleapis.com/v1beta/openai/``), authenticated
+with ``GEMINI_API_KEY``. OpenRouter, OpenAI and any custom gateway are fully
+supported but **optional** - enable them only if you choose to, by setting
+their keys and pointing a role at them via a ``MODEL_<ROLE>`` override or by
+changing ``DEFAULT_PROVIDER``.
+
 Design goals
 ------------
 * **Lazy clients** - the ``openai`` package is imported *inside* methods so this
@@ -38,20 +48,25 @@ ROLES: Tuple[str, ...] = (
 )
 
 # Known OpenAI-compatible base URLs keyed by provider name.
+# 'gemini' is the default provider: Google's OpenAI-compatible Gemini endpoint.
+# 'openrouter' and 'openai' are optional, opt-in providers.
 _KNOWN_BASE_URLS: Dict[str, str] = {
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
     "openrouter": "https://openrouter.ai/api/v1",
     "openai": "https://api.openai.com/v1",
 }
 
 # Default "provider:model" reference per role. Overridable via MODEL_<ROLE> env.
+# Everything defaults to Gemini through its OpenAI-compatible endpoint. Swap any
+# single role to another provider (e.g. "openrouter:...") whenever you want.
 DEFAULT_MODELS: Dict[str, str] = {
-    "idea": "openrouter:openai/gpt-4o-mini",
-    "research": "openrouter:perplexity/llama-3.1-sonar-large-128k-online",
-    "architect": "openrouter:anthropic/claude-3.5-sonnet",
-    "writer": "openrouter:anthropic/claude-3.5-sonnet",
-    "critic": "openrouter:anthropic/claude-3.5-sonnet",
-    "linter": "openrouter:openai/gpt-4o-mini",
-    "vision": "openrouter:google/gemini-2.0-flash-001",
+    "idea": "gemini:gemini-2.5-flash",
+    "research": "gemini:gemini-2.5-flash",
+    "architect": "gemini:gemini-2.5-pro",
+    "writer": "gemini:gemini-2.5-pro",
+    "critic": "gemini:gemini-2.5-pro",
+    "linter": "gemini:gemini-2.5-flash",
+    "vision": "gemini:gemini-2.5-flash",
 }
 
 # Sensible per-role temperatures. Writers run hot, linters run cold.
@@ -75,7 +90,7 @@ class Provider:
     """An OpenAI-compatible provider endpoint.
 
     Attributes:
-        name: Lower-cased provider key (e.g. ``"openrouter"``).
+        name: Lower-cased provider key (e.g. ``"gemini"``).
         base_url: OpenAI-compatible base URL for the provider.
         api_key: API key for the provider, if configured (may be ``None``).
     """
@@ -89,7 +104,7 @@ def _split(model_ref: str) -> Tuple[str, str]:
     """Split a ``"provider:model"`` reference into ``(provider, model)``.
 
     If no provider prefix is present, ``DEFAULT_PROVIDER`` (env, defaulting to
-    ``"openrouter"``) is used. Model names may themselves contain ``":"`` or
+    ``"gemini"``) is used. Model names may themselves contain ``":"`` or
     ``"/"`` (e.g. ``"anthropic/claude-3.5-sonnet"``), so only the first colon
     is treated as the provider separator.
     """
@@ -102,7 +117,7 @@ def _split(model_ref: str) -> Tuple[str, str]:
         model = model.strip()
         if provider and model:
             return provider, model
-    default_provider = os.environ.get("DEFAULT_PROVIDER", "openrouter").strip().lower()
+    default_provider = os.environ.get("DEFAULT_PROVIDER", "gemini").strip().lower()
     return default_provider, ref
 
 
@@ -123,9 +138,12 @@ def _resolve_provider(name: str) -> Provider:
         raise RouterError(
             f"No base URL for provider '{key}'. Set PROVIDER_{env_name}_BASE_URL."
         )
-    # Common fallback: OpenAI key from the canonical env var.
-    if not api_key and key == "openai":
-        api_key = os.environ.get("OPENAI_API_KEY")
+    # Common fallbacks: pull keys from canonical env vars when not set explicitly.
+    if not api_key:
+        if key == "gemini":
+            api_key = os.environ.get("GEMINI_API_KEY")
+        elif key == "openai":
+            api_key = os.environ.get("OPENAI_API_KEY")
     return Provider(name=key, base_url=base_url, api_key=api_key)
 
 
