@@ -9,6 +9,10 @@ The streaming generator opens its own DB session (the request-scoped dependency
 is closed once the handler returns the ``StreamingResponse``). Heavy imports
 (the pipeline) happen inside the generator so this module imports cleanly
 offline.
+
+The project's Channel DNA (filled by the Idea Director and enriched by niche
+analysis) is folded into the brief so every pipeline stage honors the chosen
+direction, hooks, promises, and pacing.
 """
 
 from __future__ import annotations
@@ -48,13 +52,84 @@ router = APIRouter(tags=["scripts"])
 # --------------------------------------------------------------------------- #
 # Helpers
 # --------------------------------------------------------------------------- #
-def _build_brief(project: Any, req: ScriptRequest) -> Dict[str, Any]:
-    """Construct the pipeline brief from the project + request."""
+def _latest_dna(session: Session, project_id: int) -> Optional[Any]:
+    """Best-effort: load the project's Channel DNA row, or None."""
+    try:
+        from backend.db import get_channel_dna
+
+        return get_channel_dna(session, project_id)
+    except Exception:
+        logger.warning("could not load DNA for project %s", project_id, exc_info=True)
+        return None
+
+
+def _dna_list(dna: Any, attr: str) -> List[str]:
+    """Decode a JSON list field off a DNA row, tolerating missing/garbled data."""
+    value = loads_json(getattr(dna, attr, None))
+    return [str(v).strip() for v in value if str(v).strip()] if isinstance(value, list) else []
+
+
+def _dna_block(dna: Any) -> str:
+    """Render the Channel DNA as a compact instruction block for the brief."""
+    lines: List[str] = []
+    if getattr(dna, "niche", None):
+        lines.append(f"Niche: {dna.niche}")
+    if getattr(dna, "angle", None):
+        lines.append(f"Angle: {dna.angle}")
+    if getattr(dna, "audience", None):
+        lines.append(f"Audience: {dna.audience}")
+    if getattr(dna, "tone", None):
+        lines.append(f"Tone: {dna.tone}")
+    if getattr(dna, "summary", None):
+        lines.append(f"Direction: {dna.summary}")
+    field_labels = [
+        ("hooks_that_work_json", "Hooks that work"),
+        ("audience_promises_json", "Audience promises"),
+        ("recurring_beats_json", "Recurring beats"),
+        ("pacing_json", "Pacing"),
+        ("gaps_to_exploit_json", "Gaps to exploit"),
+        ("competitor_titles_json", "Recent competitor titles"),
+    ]
+    for attr, label in field_labels:
+        values = _dna_list(dna, attr)
+        if values:
+            lines.append(f"{label}: " + "; ".join(values[:10]))
+    if not lines:
+        return ""
+    return "CHANNEL DNA (honor this):\n- " + "\n- ".join(lines)
+
+
+def _niche_from_dna(dna: Any) -> Optional[Dict[str, Any]]:
+    """Synthesize a niche-profile dict from DNA when no analysis exists yet."""
+    hooks = _dna_list(dna, "hooks_that_work_json")
+    pacing = _dna_list(dna, "pacing_json")
+    beats = _dna_list(dna, "recurring_beats_json")
+    summary = getattr(dna, "summary", None) or ""
+    if not (hooks or pacing or beats or summary):
+        return None
+    return {
+        "summary": summary,
+        "hooks": hooks,
+        "pacing_notes": pacing,
+        "structure": beats,
+        "hot_moments": [],
+    }
+
+
+def _build_brief(
+    project: Any, req: ScriptRequest, dna: Any = None
+) -> Dict[str, Any]:
+    """Construct the pipeline brief from the project + request, folding in DNA."""
     topic = (req.brief or getattr(project, "notes", None) or project.title or "").strip()
+    extra = (req.extra_instructions or "").strip()
+    if dna is not None:
+        block = _dna_block(dna)
+        if block:
+            extra = f"{extra}\n\n{block}".strip() if extra else block
     return {
         "topic": topic,
         "title": req.title or project.title,
-        "extra_instructions": req.extra_instructions or "",
+        "extra_instructions": extra,
     }
 
 
@@ -115,9 +190,12 @@ def _script_event_stream(project_id: int, req: ScriptRequest) -> Iterator[str]:
         script = create_script(session, project_id=project_id, title=title)
         yield sse_event({"script_id": script.id, "title": script.title}, event="start")
 
+        dna = _latest_dna(session, project_id)
         research = _latest_research(session, project_id)
         niche = _latest_niche(session, project_id)
-        brief = _build_brief(project, req)
+        if niche is None and dna is not None:
+            niche = _niche_from_dna(dna)
+        brief = _build_brief(project, req, dna)
 
         try:
             from backend.scriptwriter import ScriptPipeline
