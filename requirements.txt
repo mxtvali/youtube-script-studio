@@ -7,3 +7,4 @@ sqlmodel
 openai
 httpx
 sse-starlette
+yt-dlp

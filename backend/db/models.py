@@ -108,6 +108,51 @@ class CompetitorVideo(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
 
 
+class ChannelDNA(SQLModel, table=True):
+    """The distilled creative DNA for a project's channel/video direction.
+
+    Single row per project (1:1). Filled conversationally by the Idea Director
+    and refined across stages. List-valued fields are stored as JSON strings.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True, unique=True)
+    niche: Optional[str] = Field(default=None)
+    angle: Optional[str] = Field(default=None)
+    audience: Optional[str] = Field(default=None)
+    tone: Optional[str] = Field(default=None)
+    summary: Optional[str] = Field(default=None)
+    hooks_that_work_json: Optional[str] = Field(default=None)
+    gaps_to_exploit_json: Optional[str] = Field(default=None)
+    audience_promises_json: Optional[str] = Field(default=None)
+    recurring_beats_json: Optional[str] = Field(default=None)
+    pacing_json: Optional[str] = Field(default=None)
+    competitor_titles_json: Optional[str] = Field(default=None)
+    competitor_handles_json: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: datetime = Field(default_factory=_utcnow)
+
+
+class CompetitorChannel(SQLModel, table=True):
+    """A competitor channel whose recent video titles were parsed."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    handle: str
+    url: Optional[str] = Field(default=None)
+    last_titles_json: Optional[str] = Field(default=None)
+    created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: datetime = Field(default_factory=_utcnow)
+
+
+class Setting(SQLModel, table=True):
+    """A single key/value app setting (e.g. router/model configuration)."""
+
+    key: str = Field(primary_key=True)
+    value: str = Field(default="")
+    updated_at: datetime = Field(default_factory=_utcnow)
+
+
 class Script(SQLModel, table=True):
     """A script belonging to a project; owns one or more versions."""
 
@@ -139,6 +184,9 @@ __all__ = [
     "IdeaMessage",
     "ResearchDoc",
     "CompetitorVideo",
+    "ChannelDNA",
+    "CompetitorChannel",
+    "Setting",
     "Script",
     "ScriptVersion",
 ]

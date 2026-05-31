@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from sqlmodel import Session, select
 
 from .models import (
+    ChannelDNA,
+    CompetitorChannel,
     CompetitorVideo,
     IdeaMessage,
     MessageRole,
@@ -27,6 +29,7 @@ from .models import (
     ScriptStage,
     ScriptStatus,
     ScriptVersion,
+    Setting,
 )
 
 
@@ -94,6 +97,18 @@ def get_project(session: Session, project_id: int) -> Optional[Project]:
     return session.get(Project, project_id)
 
 
+def set_project_status(
+    session: Session, project_id: int, status: Union[ProjectStatus, str]
+) -> Optional[Project]:
+    """Advance a project's lifecycle status; returns the updated project."""
+    project = session.get(Project, project_id)
+    if project is None:
+        return None
+    project.status = ProjectStatus(status)
+    _touch_updated_at(project)
+    return _persist(session, project)
+
+
 # --------------------------------------------------------------------------- #
 # Idea chat
 # --------------------------------------------------------------------------- #
@@ -121,6 +136,87 @@ def list_idea_messages(session: Session, project_id: int) -> List[IdeaMessage]:
         .order_by(IdeaMessage.created_at.asc(), IdeaMessage.id.asc())
     )
     return list(session.exec(statement).all())
+
+
+# --------------------------------------------------------------------------- #
+# Channel DNA (single row per project)
+# --------------------------------------------------------------------------- #
+_DNA_SCALAR_FIELDS = ("niche", "angle", "audience", "tone", "summary")
+_DNA_LIST_FIELDS = {
+    "hooks_that_work": "hooks_that_work_json",
+    "gaps_to_exploit": "gaps_to_exploit_json",
+    "audience_promises": "audience_promises_json",
+    "recurring_beats": "recurring_beats_json",
+    "pacing": "pacing_json",
+    "competitor_titles": "competitor_titles_json",
+    "competitor_handles": "competitor_handles_json",
+}
+
+
+def get_channel_dna(session: Session, project_id: int) -> Optional[ChannelDNA]:
+    """Return the project's :class:`ChannelDNA`, or ``None`` if unset."""
+    statement = select(ChannelDNA).where(ChannelDNA.project_id == project_id)
+    return session.exec(statement).first()
+
+
+def upsert_channel_dna(session: Session, *, project_id: int, **fields: Any) -> ChannelDNA:
+    """Create or update the project's Channel DNA.
+
+    Scalar fields (``niche``, ``angle``, ``audience``, ``tone``, ``summary``)
+    are set directly. List fields (e.g. ``hooks_that_work``) are JSON-encoded
+    into their ``*_json`` columns. ``None`` values are ignored (no clobber).
+    """
+    dna = get_channel_dna(session, project_id)
+    if dna is None:
+        dna = ChannelDNA(project_id=project_id)
+    for key in _DNA_SCALAR_FIELDS:
+        if fields.get(key) is not None:
+            setattr(dna, key, fields[key])
+    for key, column in _DNA_LIST_FIELDS.items():
+        if fields.get(key) is not None:
+            setattr(dna, column, dumps_json(fields[key]))
+    _touch_updated_at(dna)
+    return _persist(session, dna)
+
+
+# --------------------------------------------------------------------------- #
+# Settings (key/value)
+# --------------------------------------------------------------------------- #
+def get_setting(session: Session, key: str) -> Optional[str]:
+    """Return a single setting value by key, or ``None``."""
+    obj = session.get(Setting, key)
+    return obj.value if obj is not None else None
+
+
+def get_all_settings(session: Session) -> Dict[str, str]:
+    """Return all settings as a flat ``{key: value}`` mapping."""
+    rows = session.exec(select(Setting)).all()
+    return {row.key: row.value for row in rows}
+
+
+def set_setting(session: Session, key: str, value: Optional[str]) -> Setting:
+    """Create or update a single key/value setting."""
+    obj = session.get(Setting, key)
+    if obj is None:
+        obj = Setting(key=key, value=value or "")
+    else:
+        obj.value = value or ""
+        _touch_updated_at(obj)
+    return _persist(session, obj)
+
+
+def set_settings(session: Session, mapping: Dict[str, Optional[str]]) -> Dict[str, str]:
+    """Bulk upsert settings; returns the full settings map afterwards."""
+    for key, value in mapping.items():
+        obj = session.get(Setting, key)
+        if obj is None:
+            obj = Setting(key=key, value=value or "")
+        else:
+            obj.value = value or ""
+            _touch_updated_at(obj)
+        session.add(obj)
+    session.commit()
+    return get_all_settings(session)
 
 
 # --------------------------------------------------------------------------- #
@@ -171,6 +267,43 @@ def save_competitor_video(
         niche_profile_json=dumps_json(niche_profile),
     )
     return _persist(session, video)
+
+
+def save_competitor_channel(
+    session: Session,
+    *,
+    project_id: int,
+    handle: str,
+    url: Optional[str] = None,
+    titles: Any = None,
+) -> CompetitorChannel:
+    """Create or update a parsed competitor channel for a project."""
+    statement = (
+        select(CompetitorChannel)
+        .where(CompetitorChannel.project_id == project_id)
+        .where(CompetitorChannel.handle == handle)
+    )
+    obj = session.exec(statement).first()
+    if obj is None:
+        obj = CompetitorChannel(project_id=project_id, handle=handle, url=url)
+    else:
+        if url:
+            obj.url = url
+        _touch_updated_at(obj)
+    obj.last_titles_json = dumps_json(titles)
+    return _persist(session, obj)
+
+
+def list_competitor_channels(
+    session: Session, project_id: int
+) -> List[CompetitorChannel]:
+    """Return a project's parsed competitor channels."""
+    statement = (
+        select(CompetitorChannel)
+        .where(CompetitorChannel.project_id == project_id)
+        .order_by(CompetitorChannel.id.asc())
+    )
+    return list(session.exec(statement).all())
 
 
 # --------------------------------------------------------------------------- #
@@ -234,10 +367,19 @@ __all__ = [
     "create_project",
     "list_projects",
     "get_project",
+    "set_project_status",
     "add_idea_message",
     "list_idea_messages",
+    "get_channel_dna",
+    "upsert_channel_dna",
+    "get_setting",
+    "get_all_settings",
+    "set_setting",
+    "set_settings",
     "save_research_doc",
     "save_competitor_video",
+    "save_competitor_channel",
+    "list_competitor_channels",
     "create_script",
     "add_script_version",
     "list_script_versions",
