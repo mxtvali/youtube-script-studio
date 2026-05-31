@@ -1,18 +1,8 @@
-# Python
 __pycache__/
 *.pyc
-.venv/
-venv/
 .env
-
-# Выводы пайплайна
-pass1_map.json
-frames/
-
-# Node / Next
-node_modules/
+data/app.db
 .next/
-out/
-
-# OS
+node_modules/
 .DS_Store
+dist/

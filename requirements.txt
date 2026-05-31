@@ -1,1 +1,9 @@
-google-genai>=0.3.0
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-dotenv
+sqlmodel
+openai
+httpx
+sse-starlette
