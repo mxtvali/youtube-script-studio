@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlmodel import Session
 
 from backend.db import (
@@ -84,11 +84,16 @@ def update_project_endpoint(
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project_endpoint(
     project_id: int, session: Session = Depends(get_session)
-) -> None:
-    """Delete a project."""
+) -> Response:
+    """Delete a project.
+
+    Returns a bare 204 response. We intentionally return a Starlette
+    ``Response`` (and avoid a ``-> None`` annotation) so FastAPI does not try to
+    build a response body for a no-content status code.
+    """
     project = get_project(session, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     session.delete(project)
     session.commit()
-    return None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
