@@ -3,7 +3,7 @@
 ``POST /projects/{id}/idea/message`` persists the user's message, then streams
 the assistant reply token-by-token as Server-Sent Events while accumulating the
 full text to persist as an assistant :class:`IdeaMessage` once the stream ends.
-``GET /projects/{id}/idea`` returns the full transcript.
+``GET /projects/{id}/idea/messages`` returns the full transcript.
 
 The LLM is reached lazily through ``backend.llm.router.for_role('idea')`` so this
 module imports without network access or API keys; any router/network error is
@@ -32,11 +32,15 @@ IDEA_SYSTEM_PROMPT = (
 )
 
 
-@router.get("/{project_id}/idea", response_model=List[IdeaMessageOut])
+@router.get("/{project_id}/idea/messages", response_model=List[IdeaMessageOut])
 def list_transcript(
     project_id: int, session: Session = Depends(get_session)
 ) -> List[IdeaMessageOut]:
-    """Return the project's idea-chat transcript in chronological order."""
+    """Return the project's idea-chat transcript in chronological order.
+
+    Path is ``/idea/messages`` to mirror the streaming sibling
+    ``/idea/message`` and the frontend's data loader.
+    """
     if get_project(session, project_id) is None:
         raise HTTPException(status_code=404, detail="Project not found")
     from backend.db import list_idea_messages
