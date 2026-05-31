@@ -31,8 +31,8 @@ const PROJECT_NAV: NavItem[] = [
 
 const PIPELINE_NAV: NavItem[] = [
   { label: "Idea", href: "/idea", icon: Lightbulb, step: 1 },
-  { label: "Research", href: "/research", icon: Search, step: 2 },
-  { label: "Niche", href: "/niche", icon: Target, step: 3 },
+  { label: "Competitors", href: "/niche", icon: Target, step: 2 },
+  { label: "Research", href: "/research", icon: Search, step: 3 },
   { label: "Script", href: "/script", icon: PenLine, step: 4 },
 ];
 
@@ -75,7 +75,7 @@ function NavLink({ item }: { item: NavItem }) {
 
 /**
  * Left navigation rail. Lists the Projects + Settings entries plus the four
- * pipeline steps (Idea \u2192 Research \u2192 Niche \u2192 Script).
+ * pipeline steps (Idea -> Competitors -> Research -> Script).
  */
 export function Sidebar() {
   return (

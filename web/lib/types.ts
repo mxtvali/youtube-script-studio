@@ -52,19 +52,24 @@ export interface IdeaMessage {
 
 /** A cited source returned alongside research output. */
 export interface ResearchSource {
-  title?: string;
   url: string;
-  snippet?: string;
+  title?: string | null;
+  snippet?: string | null;
 }
 
-/** Flexible research output (Gemini / Perplexity / etc.) for a project. */
+/**
+ * Structured research output for a project. Produced after the Competitor DNA
+ * stage so the brief is already grounded in the niche's angle and gaps.
+ */
 export interface ResearchResult {
   id: number;
   project_id: number;
   query: string;
   provider?: string | null;
-  content: string;
-  sources?: ResearchSource[];
+  summary: string;
+  key_facts: string[];
+  angles: string[];
+  sources: ResearchSource[];
   created_at: string;
 }
 
@@ -76,15 +81,17 @@ export interface NicheMoment {
   why_it_works?: string;
 }
 
-/** Distilled, reusable profile of what makes a niche's videos work. */
+/**
+ * The synthesized competitor / niche DNA, distilled across every analyzed
+ * competitor video. This is the upstream input that feeds Research and Script.
+ */
 export interface NicheProfile {
-  id?: number;
-  project_id?: number;
-  summary: string;
-  hooks: string[];
-  pacing_notes: string[];
-  structure: string[];
-  hot_moments: NicheMoment[];
+  hooks_that_work: string[];
+  pacing: string[];
+  recurring_beats: string[];
+  visual_patterns: string[];
+  audience_promises: string[];
+  gaps_to_exploit: string[];
 }
 
 /** A competitor YouTube video analyzed via two-pass Gemini multimodal. */
@@ -94,8 +101,13 @@ export interface CompetitorVideo {
   url: string;
   title?: string | null;
   duration_s?: number | null;
-  niche_profile?: NicheProfile | null;
   created_at: string;
+}
+
+/** Competitor stage payload: the synthesized profile + the analyzed videos. */
+export interface NicheAnalyzeResult {
+  niche_profile: NicheProfile | null;
+  videos: CompetitorVideo[];
 }
 
 /**
@@ -136,13 +148,15 @@ export interface Script {
   title: string;
   status: ScriptStatus;
   versions?: ScriptVersion[];
+  scorecard?: Scorecard | null;
   created_at: string;
   updated_at: string;
 }
 
 /**
  * The distilled creative DNA for a project's channel/video direction.
- * Filled conversationally by the Idea Director and refined across stages.
+ * Filled conversationally by the Idea Director and enriched by competitor
+ * analysis, then honored across Research and Script.
  */
 export interface ChannelDNA {
   project_id: number;

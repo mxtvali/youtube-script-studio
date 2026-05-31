@@ -17,7 +17,7 @@ interface ResearchViewProps {
 
 export function ResearchView({ projectId, seedBrief }: ResearchViewProps) {
   const [result, setResult] = useState<ResearchResult | null>(null);
-  const [query, setQuery] = useState(seedBrief ?? "");
+  const [brief, setBrief] = useState(seedBrief ?? "");
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +32,7 @@ export function ResearchView({ projectId, seedBrief }: ResearchViewProps) {
         );
         if (active && existing) {
           setResult(existing);
-          if (existing.query) setQuery(existing.query);
+          if (existing.query) setBrief(existing.query);
         }
       } catch (err) {
         // A 404 simply means no research has been run yet.
@@ -52,14 +52,14 @@ export function ResearchView({ projectId, seedBrief }: ResearchViewProps) {
   }, [projectId]);
 
   const run = useCallback(async () => {
-    const trimmed = query.trim();
+    const trimmed = brief.trim();
     if (!trimmed || running) return;
     setRunning(true);
     setError(null);
     try {
       const res = await api.post<ResearchResult>(
         `/projects/${projectId}/research`,
-        { query: trimmed },
+        { brief: trimmed },
       );
       setResult(res);
     } catch (err) {
@@ -67,7 +67,7 @@ export function ResearchView({ projectId, seedBrief }: ResearchViewProps) {
     } finally {
       setRunning(false);
     }
-  }, [query, projectId, running]);
+  }, [brief, projectId, running]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
@@ -79,22 +79,26 @@ export function ResearchView({ projectId, seedBrief }: ResearchViewProps) {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p className="text-xs text-ink-muted">
+            Research runs against your Channel DNA: the angle, audience, and the
+            gaps competitors leave open are folded into every query.
+          </p>
           <Textarea
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={brief}
+            onChange={(e) => setBrief(e.target.value)}
             rows={5}
             placeholder="What should we dig into? Add the angle, audience, and any open questions."
             className="resize-none"
           />
           <Button
             onClick={() => void run()}
-            disabled={!query.trim() || running}
+            disabled={!brief.trim() || running}
             className="w-full"
           >
             {running ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Researching…
+                Researching...
               </>
             ) : (
               <>
@@ -137,6 +141,8 @@ function EmptyResearch() {
 
 function ResearchResultView({ result }: { result: ResearchResult }) {
   const sources = result.sources ?? [];
+  const keyFacts = result.key_facts ?? [];
+  const angles = result.angles ?? [];
   return (
     <>
       <Card>
@@ -152,10 +158,56 @@ function ResearchResultView({ result }: { result: ResearchResult }) {
         </CardHeader>
         <CardContent>
           <p className="whitespace-pre-wrap leading-relaxed text-ink">
-            {result.content || "No findings returned."}
+            {result.summary || "No findings returned."}
           </p>
         </CardContent>
       </Card>
+
+      {keyFacts.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              Key facts
+              <Badge variant="neutral">{keyFacts.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {keyFacts.map((fact, i) => (
+                <li key={i} className="flex gap-3 text-ink">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-clay-soft text-xs font-semibold text-clay">
+                    {i + 1}
+                  </span>
+                  <span className="leading-relaxed">{fact}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {angles.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              Candidate angles
+              <Badge variant="amber">{angles.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2">
+              {angles.map((angle, i) => (
+                <li
+                  key={i}
+                  className="rounded-xl border border-border bg-cream px-3 py-2 text-sm leading-relaxed text-ink"
+                >
+                  {angle}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {sources.length > 0 && (
         <Card>

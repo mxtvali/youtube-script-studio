@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Scorecard } from "@/components/script/Scorecard";
 import { cn } from "@/lib/utils";
-import { ApiError, api, streamSSE } from "@/lib/api";
+import { ApiError, api, streamSSEEvents } from "@/lib/api";
 import type {
   Scorecard as ScorecardData,
   Script,
@@ -20,19 +20,11 @@ interface ScriptEditorProps {
   projectId: number;
 }
 
-/**
- * SSE convention: the backend may emit a standalone data line of the form
- * `__STAGE__:writer` to mark a pipeline-stage transition. Any other chunk is
- * treated as streamed script text. If no markers are sent, stages simply
- * resolve once the run completes.
- */
-const STAGE_SENTINEL = "__STAGE__:";
-
 const PIPELINE: { stage: ScriptStage; label: string; role: string }[] = [
-  { stage: "architect", label: "Architect", role: "Архитектор" },
-  { stage: "writer", label: "Writer", role: "Сценарист" },
-  { stage: "linter", label: "Linter", role: "Линтер" },
-  { stage: "critic", label: "Critic", role: "Критик" },
+  { stage: "architect", label: "Architect", role: "\u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u043e\u0440" },
+  { stage: "writer", label: "Writer", role: "\u0421\u0446\u0435\u043d\u0430\u0440\u0438\u0441\u0442" },
+  { stage: "linter", label: "Linter", role: "\u041b\u0438\u043d\u0442\u0435\u0440" },
+  { stage: "critic", label: "Critic", role: "\u041a\u0440\u0438\u0442\u0438\u043a" },
 ];
 
 const STAGE_ORDER: ScriptStage[] = [
@@ -71,7 +63,7 @@ export function ScriptEditor({ projectId }: ScriptEditorProps) {
       const match = versions.find((v) => v.stage === stage && v.scorecard);
       if (match?.scorecard) return match.scorecard;
     }
-    return null;
+    return script?.scorecard ?? null;
   }, [script]);
 
   const applyScript = useCallback((next: Script | null) => {
@@ -123,22 +115,51 @@ export function ScriptEditor({ projectId }: ScriptEditorProps) {
     setError(null);
     setTranscript("");
     setActiveStage("architect");
+    let streamError: string | null = null;
     try {
-      await streamSSE(`/projects/${projectId}/script/run`, {}, (chunk) => {
-        if (chunk.startsWith(STAGE_SENTINEL)) {
-          const next = chunk.slice(STAGE_SENTINEL.length).trim();
-          if ((STAGE_ORDER as string[]).includes(next)) {
-            setActiveStage(next as ScriptStage);
+      await streamSSEEvents(
+        `/projects/${projectId}/script/run`,
+        {},
+        (ev) => {
+          if (ev.event === "done") return;
+          let payload: Record<string, unknown> | null = null;
+          try {
+            payload = ev.data ? JSON.parse(ev.data) : null;
+          } catch {
+            payload = null;
           }
-          return;
-        }
-        setTranscript((prev) => prev + chunk);
-      });
-      const refreshed = await api.get<Script | null>(
-        `/projects/${projectId}/script`,
+          if (ev.event === "error" || (payload && payload.error)) {
+            streamError =
+              (payload?.error as string) ?? "The pipeline failed.";
+            return;
+          }
+          if (ev.event === "start") {
+            setActiveStage("architect");
+            return;
+          }
+          if (ev.event === "stage" && payload) {
+            const stage = payload.stage as ScriptStage | undefined;
+            if (stage && (STAGE_ORDER as string[]).includes(stage)) {
+              setActiveStage(stage);
+            }
+            if (typeof payload.content === "string") {
+              const header = stage
+                ? `\n\n=== ${stage.toUpperCase()} ===\n`
+                : "\n";
+              setTranscript((prev) => prev + header + payload!.content);
+            }
+          }
+        },
       );
-      applyScript(refreshed ?? null);
-      setActiveStage("final");
+      if (streamError) {
+        setError(streamError);
+      } else {
+        const refreshed = await api.get<Script | null>(
+          `/projects/${projectId}/script`,
+        );
+        applyScript(refreshed ?? null);
+        setActiveStage("final");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "The pipeline failed.");
     } finally {
@@ -176,7 +197,7 @@ export function ScriptEditor({ projectId }: ScriptEditorProps) {
               {running ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Running…
+                  Running...
                 </>
               ) : (
                 <>
@@ -187,6 +208,10 @@ export function ScriptEditor({ projectId }: ScriptEditorProps) {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
+            <p className="text-xs text-ink-muted">
+              Architect to Writer to Linter to Critic. Each stage inherits your
+              Channel DNA, the competitor signal, and the research findings.
+            </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {PIPELINE.map((step) => {
                 const idx = STAGE_ORDER.indexOf(step.stage);
@@ -233,7 +258,7 @@ export function ScriptEditor({ projectId }: ScriptEditorProps) {
                 ref={transcriptRef}
                 className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-cream px-4 py-3 font-mono text-xs leading-relaxed text-ink-muted"
               >
-                {transcript || "Waiting for the first tokens…"}
+                {transcript || "Waiting for the first stage..."}
               </div>
             )}
           </CardContent>

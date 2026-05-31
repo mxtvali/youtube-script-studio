@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Clock, Loader2, Radio, Sparkles, Target } from "lucide-react";
+import { Loader2, Radio, Sparkles, Target } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,15 +13,17 @@ import type {
   CompetitorChannelResult,
   CompetitorTitlesResponse,
   CompetitorVideo,
-  NicheMoment,
+  NicheAnalyzeResult,
   NicheProfile,
 } from "@/lib/types";
 
 interface NicheViewProps {
   projectId: number;
+  onAnalyzed?: () => void;
 }
 
-export function NicheView({ projectId }: NicheViewProps) {
+export function NicheView({ projectId, onAnalyzed }: NicheViewProps) {
+  const [profile, setProfile] = useState<NicheProfile | null>(null);
   const [videos, setVideos] = useState<CompetitorVideo[]>([]);
   const [urls, setUrls] = useState("");
   const [loading, setLoading] = useState(true);
@@ -39,10 +41,13 @@ export function NicheView({ projectId }: NicheViewProps) {
     (async () => {
       setLoading(true);
       try {
-        const data = await api.get<CompetitorVideo[]>(
+        const data = await api.get<NicheAnalyzeResult | null>(
           `/projects/${projectId}/niche`,
         );
-        if (active) setVideos(data ?? []);
+        if (active && data) {
+          setProfile(data.niche_profile ?? null);
+          setVideos(data.videos ?? []);
+        }
       } catch (err) {
         if (!(err instanceof ApiError) || err.status !== 404) {
           if (active)
@@ -68,18 +73,20 @@ export function NicheView({ projectId }: NicheViewProps) {
     setRunning(true);
     setError(null);
     try {
-      const data = await api.post<CompetitorVideo[]>(
+      const data = await api.post<NicheAnalyzeResult>(
         `/projects/${projectId}/niche/analyze`,
         { urls: list },
       );
-      setVideos(data ?? []);
+      setProfile(data.niche_profile ?? null);
+      setVideos(data.videos ?? []);
       setUrls("");
+      onAnalyzed?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Niche analysis failed.");
     } finally {
       setRunning(false);
     }
-  }, [urls, projectId, running]);
+  }, [urls, projectId, running, onAnalyzed]);
 
   const fetchTitles = useCallback(async () => {
     const list = handles
@@ -95,6 +102,7 @@ export function NicheView({ projectId }: NicheViewProps) {
         { handles: list, limit, save_to_dna: true },
       );
       setChannels(res?.channels ?? []);
+      onAnalyzed?.();
     } catch (err) {
       setTitleError(
         err instanceof Error ? err.message : "Failed to fetch titles.",
@@ -102,7 +110,7 @@ export function NicheView({ projectId }: NicheViewProps) {
     } finally {
       setFetchingTitles(false);
     }
-  }, [handles, limit, projectId, fetchingTitles]);
+  }, [handles, limit, projectId, fetchingTitles, onAnalyzed]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
@@ -119,12 +127,13 @@ export function NicheView({ projectId }: NicheViewProps) {
               value={urls}
               onChange={(e) => setUrls(e.target.value)}
               rows={5}
-              placeholder="Paste YouTube URLs, one per line\u2026"
+              placeholder="Paste YouTube URLs, one per line..."
               className="resize-none"
             />
             <p className="text-xs text-ink-muted">
-              Two-pass multimodal analysis maps the whole video, then
-              deep-dives the hottest moments.
+              Two-pass multimodal analysis maps each video, deep-dives its
+              hottest moments, then distills one Competitor DNA that feeds the
+              rest of the pipeline.
             </p>
             <Button
               onClick={() => void run()}
@@ -134,12 +143,12 @@ export function NicheView({ projectId }: NicheViewProps) {
               {running ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Analyzing\u2026
+                  Analyzing...
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  Analyze niche
+                  Analyze competitors
                 </>
               )}
             </Button>
@@ -159,7 +168,7 @@ export function NicheView({ projectId }: NicheViewProps) {
               value={handles}
               onChange={(e) => setHandles(e.target.value)}
               rows={3}
-              placeholder="@handle or channel URLs, one per line\u2026"
+              placeholder="@handle or channel URLs, one per line..."
               className="resize-none"
             />
             <label className="flex items-center justify-between gap-3 text-sm text-ink-muted">
@@ -190,7 +199,7 @@ export function NicheView({ projectId }: NicheViewProps) {
               {fetchingTitles ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Fetching\u2026
+                  Fetching...
                 </>
               ) : (
                 <>
@@ -241,10 +250,13 @@ export function NicheView({ projectId }: NicheViewProps) {
       <div className="space-y-6">
         {loading ? (
           <div className="h-64 w-full animate-pulse rounded-2xl bg-surface-muted" />
-        ) : videos.length === 0 ? (
+        ) : !profile && videos.length === 0 ? (
           <EmptyNiche />
         ) : (
-          videos.map((video) => <VideoProfile key={video.id} video={video} />)
+          <>
+            <CompetitorDna profile={profile} />
+            <AnalyzedVideos videos={videos} />
+          </>
         )}
       </div>
     </div>
@@ -257,66 +269,91 @@ function EmptyNiche() {
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-clay-soft text-clay">
         <Target className="h-6 w-6" />
       </div>
-      <h3 className="font-serif text-xl text-ink">No analysis yet</h3>
+      <h3 className="font-serif text-xl text-ink">No competitor DNA yet</h3>
       <p className="mt-2 max-w-sm text-sm text-ink-muted">
-        Add competitor videos to learn what hooks, pacing, and beats make the
-        niche work.
+        Add competitor videos to extract the hooks, pacing, beats, and the gaps
+        you can exploit. This becomes the starting intel for research and the
+        script.
       </p>
     </div>
   );
 }
 
-function VideoProfile({ video }: { video: CompetitorVideo }) {
-  const profile = video.niche_profile;
+function CompetitorDna({ profile }: { profile: NicheProfile | null }) {
+  const sections: { title: string; items: string[]; ordered?: boolean }[] = [
+    { title: "Hooks that work", items: profile?.hooks_that_work ?? [] },
+    { title: "Pacing", items: profile?.pacing ?? [] },
+    { title: "Recurring beats", items: profile?.recurring_beats ?? [], ordered: true },
+    { title: "Visual patterns", items: profile?.visual_patterns ?? [] },
+    { title: "Audience promises", items: profile?.audience_promises ?? [] },
+    { title: "Gaps to exploit", items: profile?.gaps_to_exploit ?? [] },
+  ];
+  const hasAny = sections.some((s) => s.items.length > 0);
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">
-          {video.title || "Untitled video"}
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Target className="h-5 w-5 text-clay" />
+          Competitor DNA
         </CardTitle>
-        <a
-          href={video.url}
-          target="_blank"
-          rel="noreferrer"
-          className="truncate text-sm text-clay hover:underline"
-        >
-          {video.url}
-        </a>
+        <p className="text-sm text-ink-muted">
+          The synthesized signal across every analyzed video. This is the
+          starting intel that grounds research and the script.
+        </p>
       </CardHeader>
       <CardContent>
-        {!profile ? (
-          <p className="text-sm text-ink-muted">Analysis pending.</p>
+        {!hasAny ? (
+          <p className="text-sm text-ink-muted">
+            Analysis ran, but no clear patterns came back. Try videos with
+            stronger hooks, or add a few more for a richer signal.
+          </p>
         ) : (
-          <ProfileBody profile={profile} />
+          <div className="space-y-6">
+            {sections.map((section) => (
+              <ListSection
+                key={section.title}
+                title={section.title}
+                items={section.items}
+                ordered={section.ordered}
+              />
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>
   );
 }
 
-function ProfileBody({ profile }: { profile: NicheProfile }) {
-  const moments = profile.hot_moments ?? [];
+function AnalyzedVideos({ videos }: { videos: CompetitorVideo[] }) {
+  if (videos.length === 0) return null;
   return (
-    <div className="space-y-6">
-      {profile.summary && (
-        <p className="leading-relaxed text-ink">{profile.summary}</p>
-      )}
-      <ListSection title="Hooks" items={profile.hooks} />
-      <ListSection title="Pacing" items={profile.pacing_notes} />
-      <ListSection title="Structure" items={profile.structure} ordered />
-      {moments.length > 0 && (
-        <div className="space-y-2">
-          <h4 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
-            Hot moments
-          </h4>
-          <ul className="space-y-2">
-            {moments.map((moment, i) => (
-              <MomentRow key={i} moment={moment} />
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          Analyzed videos
+          <Badge variant="neutral">{videos.length}</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-2">
+          {videos.map((video) => (
+            <li
+              key={video.id}
+              className="rounded-xl border border-border bg-cream px-3 py-2"
+            >
+              <a
+                href={video.url}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate text-sm text-clay hover:underline"
+              >
+                {video.title || video.url}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -346,22 +383,5 @@ function ListSection({
         ))}
       </ul>
     </div>
-  );
-}
-
-function MomentRow({ moment }: { moment: NicheMoment }) {
-  return (
-    <li className="flex gap-3 rounded-xl border border-border bg-cream px-3 py-2">
-      <Badge variant="amber" className="h-fit gap-1 font-mono">
-        <Clock className="h-3 w-3" />
-        {moment.timestamp}
-      </Badge>
-      <div className="space-y-0.5">
-        <p className="text-sm font-medium text-ink">{moment.label}</p>
-        {moment.why_it_works && (
-          <p className="text-sm text-ink-muted">{moment.why_it_works}</p>
-        )}
-      </div>
-    </li>
   );
 }
